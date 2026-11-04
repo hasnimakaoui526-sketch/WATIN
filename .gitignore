@@ -43,3 +43,14 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Archives and generated build output
+*.zip
+*.rar
+*.7z
+*.apk
+*.aab
+*.ipa
+/finel_extracted/
+/main/
+**/.gradle/

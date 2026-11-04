@@ -1,4 +1,33 @@
-# لقانا الأردن شات - Flutter 🇯🇴👑
+# Lqana Jordan Chat
+
+A real-time Arabic chat client for Jordanian audio rooms, rebuilt as a native
+Flutter app on Firebase (Anonymous Authentication + Cloud Firestore). RTL-first:
+rooms, private messages, roles, mic requests, reactions and moderation.
+
+**Stack:** Flutter 3 / Dart 3 · Firebase Auth · Cloud Firestore
+**Platforms:** Android, iOS, Web, macOS, Windows, Linux
+**Scope:** the Flutter client. Open the Firebase console for the backend rules
+and indexes.
+
+## Quick start
+
+```bash
+flutter pub get
+# add android/app/google-services.json from your own Firebase project
+flutter run
+```
+
+Publish the Firestore rules from [`firestore.rules`](firestore.rules) before
+running against a real project.
+
+**Security:** this repository holds no server secrets. `lib/firebase_options.dart`
+and `android/app/google-services.json` contain the Firebase *client*
+configuration, which ships inside every build by design — protect the data with
+Firebase Security Rules and API-key restrictions, not by hiding those files.
+
+---
+
+## لقانا الأردن شات — الدليل الكامل 🇯🇴👑
 
 تحويل كامل من React/Capacitor إلى Flutter Native
 
@@ -59,17 +88,9 @@ flutter pub get
 #### ب. فعّل Authentication:
 - Anonymous Sign-in ✅
 
-#### ج. أنشئ Firestore Database وضع هذه القواعد:
-```javascript
-rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-    match /artifacts/{appId}/public/data/{document=**} {
-      allow read, write: if request.auth != null;
-    }
-  }
-}
-```
+#### ج. أنشئ Firestore Database ثم انشر القواعد:
+القواعد الكاملة والمحدثة موجودة في ملف [`firestore.rules`](firestore.rules). انسخ محتواه إلى:
+Firebase Console → Firestore → Rules → Publish
 
 #### د. حمّل `google-services.json`:
 - Firebase Console → Project Settings → Android
