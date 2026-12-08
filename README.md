@@ -1,4 +1,4 @@
-# Lqana Jordan Chat
+# WATIN
 
 A real-time Arabic chat client for Jordanian audio rooms, rebuilt as a native
 Flutter app on Firebase (Anonymous Authentication + Cloud Firestore). RTL-first:
@@ -27,7 +27,7 @@ Firebase Security Rules and API-key restrictions, not by hiding those files.
 
 ---
 
-## لقانا الأردن شات — الدليل الكامل 🇯🇴👑
+## وتين — الدليل الكامل 🇯🇴👑
 
 تحويل كامل من React/Capacitor إلى Flutter Native
 
