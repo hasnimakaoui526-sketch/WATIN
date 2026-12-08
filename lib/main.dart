@@ -29,7 +29,7 @@ class LqanaApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'لقانا الأردن شات',
+      title: 'وتين',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(useMaterial3: true),
       home: const SplashGate(),
@@ -71,7 +71,7 @@ class _SplashGateState extends State<SplashGate> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              'لقانا',
+              'وتين',
               style: TextStyle(
                 fontSize: 42,
                 fontWeight: FontWeight.bold,
@@ -168,7 +168,7 @@ class _ChatWebViewPageState extends State<ChatWebViewPage> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
-                          'لقانا',
+                          'وتين',
                           style: TextStyle(
                             fontSize: 42,
                             fontWeight: FontWeight.bold,
