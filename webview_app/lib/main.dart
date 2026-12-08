@@ -1,4 +1,4 @@
-// lib/main.dart — لقانا WebView App
+// lib/main.dart — وتين WebView App
 // يشغّل index.html بالكامل جوا WebView مع دعم FCM
 import 'dart:async';
 import 'dart:convert';
@@ -40,16 +40,16 @@ void main() async {
     FirebaseMessaging.onBackgroundMessage(_bgHandler);
   } catch (_) {}
 
-  runApp(const LqanaApp());
+  runApp(const WatinApp());
 }
 
-class LqanaApp extends StatelessWidget {
-  const LqanaApp({super.key});
+class WatinApp extends StatelessWidget {
+  const WatinApp({super.key});
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'لقانا',
+      title: 'وتين',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF26C6DA)),
@@ -129,7 +129,7 @@ class _SplashPageState extends State<SplashPage> with SingleTickerProviderStateM
                       ],
                     ),
                     child: const Center(
-                      child: Text('لقانا', style: TextStyle(
+                      child: Text('وتين', style: TextStyle(
                         fontSize: 28, fontWeight: FontWeight.w900,
                         color: Color(0xFF006064),
                         fontFamily: 'Cairo',
@@ -137,7 +137,7 @@ class _SplashPageState extends State<SplashPage> with SingleTickerProviderStateM
                     ),
                   ),
                   const SizedBox(height: 24),
-                  const Text('لقانا الأردن شات',
+                  const Text('وتين',
                     style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold,
                       color: Colors.white, fontFamily: 'Cairo')),
                   const SizedBox(height: 8),
@@ -384,7 +384,7 @@ class _WebViewPageState extends State<WebViewPage> {
         child: AlertDialog(
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           title: const Text('الخروج من التطبيق', style: TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.bold)),
-          content: const Text('هل تريد الخروج من لقانا؟', style: TextStyle(fontFamily: 'Cairo')),
+          content: const Text('هل تريد الخروج من وتين؟', style: TextStyle(fontFamily: 'Cairo')),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
