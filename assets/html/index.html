@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>لقانا الاردن شات - النسخة الملكية</title>
+    <title>وتين - النسخة الملكية</title>
 
     <!-- مكتبات Tailwind و Fonts و PeerJS -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -462,7 +462,7 @@
 
     const TRANSLATIONS = {
         ar: {
-            appTitle: 'لقانا الاردن شات', rooms: 'الغرف', favorites: 'المفضلة', search: 'بحث', more: 'المزيد',
+            appTitle: 'وتين', rooms: 'الغرف', favorites: 'المفضلة', search: 'بحث', more: 'المزيد',
             settings: 'الإعدادات', typeMessage: 'اكتب رسالة...', lowerHand: 'تم إلغاء طلب المايك', raiseHand: 'تم طلب المايك',
             customerService: 'خدمة العملاء', downloadApp: 'تحميل التطبيق', aboutApp: 'عن التطبيق',
             priv_all: 'الجميع', priv_mem: 'الأعضاء والمدير', priv_adm: 'المدير فقط', priv_none: 'لا أحد', privacy: 'خصوصية الرسائل'
@@ -485,7 +485,7 @@
         { id: 'egypt', name: 'مصر', flag: '🇪🇬', rooms: [] }
     ];
 
-    const TERMS_TEXT = `شروط استخدام برنامج لقانا الأردن شات:\n1. يمنع منعاً باتاً التحدث بالكلام البذيء أو الشتم أو الإساءة لأي عضو.\n2. يمنع الخوض في النقاشات السياسية أو المذهبية أو الطائفية.\n3. يمنع الإساءة للذات الإلهية أو الأديان السماوية أو الرموز الدينية.\n4. يمنع نشر الإعلانات أو الروابط الخارجية داخل الغرف العامة.\n5. يمنع الدخول بأسماء غير لائقة أو أسماء وهمية لغرض الإزعاج.\n6. يمنع تكرار الدخول لرفع عدد المتواجدين (التفريك).\n7. الإدارة لها الحق في حظر أي مستخدم يخالف هذه القوانين دون سابق إنذار.`;
+    const TERMS_TEXT = `شروط استخدام برنامج وتين:\n1. يمنع منعاً باتاً التحدث بالكلام البذيء أو الشتم أو الإساءة لأي عضو.\n2. يمنع الخوض في النقاشات السياسية أو المذهبية أو الطائفية.\n3. يمنع الإساءة للذات الإلهية أو الأديان السماوية أو الرموز الدينية.\n4. يمنع نشر الإعلانات أو الروابط الخارجية داخل الغرف العامة.\n5. يمنع الدخول بأسماء غير لائقة أو أسماء وهمية لغرض الإزعاج.\n6. يمنع تكرار الدخول لرفع عدد المتواجدين (التفريك).\n7. الإدارة لها الحق في حظر أي مستخدم يخالف هذه القوانين دون سابق إنذار.`;
 
     // طلب صلاحية المايك — محسّن للمتصفح و Flutter WebView
     window.requestMicPermissionEarly = async () => {
@@ -3904,7 +3904,7 @@
                                     <div className="text-gray-800 text-[15px] font-black tracking-wide leading-loose drop-shadow-sm mt-1">
                                         {roomState.welcomeMessage ?
                                             roomState.welcomeMessage.replace(/\[name\]/g, currentUser.name).replace(/\[room\]/g, room.name) :
-                                            `WelçŏMe ..\n😘 💁‍♀️\n🌹 منورين\n${room.name}\nلبرنامج الدردشة الصوتية لقانا الاردن`
+                                            `WelçŏMe ..\n😘 💁‍♀️\n🌹 منورين\n${room.name}\nلبرنامج الدردشة الصوتية وتين`
                                         }
                                     </div>
                                 </div>
@@ -3917,7 +3917,7 @@
                                         <button onClick={(e) => {
                                             e.stopPropagation();
                                             const welcomePart = `✨👑✨ نورت يا ${currentUser.name} ✨👑✨`;
-                                            const messagePart = roomState.welcomeMessage ? roomState.welcomeMessage.replace(/\[name\]/g, currentUser.name).replace(/\[room\]/g, room.name) : `WelçŏMe ..\n😘 💁‍♀️\n🌹 منورين\n${room.name}\nلبرنامج الدردشة الصوتية لقانا الاردن`;
+                                            const messagePart = roomState.welcomeMessage ? roomState.welcomeMessage.replace(/\[name\]/g, currentUser.name).replace(/\[room\]/g, room.name) : `WelçŏMe ..\n😘 💁‍♀️\n🌹 منورين\n${room.name}\nلبرنامج الدردشة الصوتية وتين`;
                                             const textToCopy = `${welcomePart}\n${messagePart}`;
                                             if (navigator.clipboard) {
                                                 navigator.clipboard.writeText(textToCopy).then(() => showToast("تم النسخ", "success")).catch(() => showToast("فشل النسخ", "error"));
@@ -5860,7 +5860,7 @@
                         <div className="bg-white rounded-xl w-full max-w-sm flex flex-col overflow-hidden shadow-2xl" onClick={e=>e.stopPropagation()}>
                             <div className="bg-nav-gradient text-white p-4 flex justify-between items-center"><h2 className="font-bold">عن البرنامج</h2><button onClick={()=>setCurrentModal('none')}><X size={20}/></button></div>
                             <div className="p-6 text-center space-y-4 text-sm font-bold text-gray-700">
-                                <p>لقانا الأردن - النسخة الملكية الكلاسيكية 1.5.0</p>
+                                <p>وتين - النسخة الملكية الكلاسيكية 1.5.0</p>
                                 <p>{TERMS_TEXT}</p>
                             </div>
                         </div>
