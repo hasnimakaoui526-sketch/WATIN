@@ -20,11 +20,11 @@ void main() async {
     DeviceOrientation.portraitDown,
   ]);
 
-  runApp(const LqanaApp());
+  runApp(const WatinApp());
 }
 
-class LqanaApp extends StatelessWidget {
-  const LqanaApp({super.key});
+class WatinApp extends StatelessWidget {
+  const WatinApp({super.key});
 
   @override
   Widget build(BuildContext context) {
