@@ -25,7 +25,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
   List<RoomSection> _sections = [];
   List<ChatUser> _onlineUsers = [];
   ChatUser? _me;
-  Map<String, dynamic> _ticker = {'text': 'أهلاً بكم في الزائرين القانا الاردن صوتي أكبر تجمع عربي', 'isVisible': true};
+  Map<String, dynamic> _ticker = {'text': 'أهلاً بكم في الزائرين اوتين صوتي أكبر تجمع عربي', 'isVisible': true};
 
   int _tab = 0;
   bool _searching = false;
@@ -216,7 +216,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
   }
 
   Widget _buildTopTicker() {
-    final text = '${_ticker['text'] ?? ''} لقانا الأردن شات - أكبر تجمع عربي صوتي';
+    final text = '${_ticker['text'] ?? ''} وتين - أكبر تجمع عربي صوتي';
     return Container(
       color: Colors.white,
       padding: EdgeInsets.only(top: MediaQuery.of(context).padding.top),
