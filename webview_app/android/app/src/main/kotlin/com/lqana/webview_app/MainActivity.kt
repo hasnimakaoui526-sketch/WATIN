@@ -1,4 +1,4 @@
-package com.lqana.webview_app
+package com.watin.webview_app
 
 import io.flutter.embedding.android.FlutterActivity
 
