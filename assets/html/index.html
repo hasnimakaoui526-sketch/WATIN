@@ -181,7 +181,7 @@
     import React, { useState, useEffect, useRef } from 'react';
     import ReactDOM from 'react-dom/client';
     import { initializeApp } from "firebase/app";
-    import { getAuth, signInAnonymously, signInWithCustomToken, signInWithEmailAndPassword, createUserWithEmailAndPassword, onAuthStateChanged } from "firebase/auth";
+
     import { getFirestore, doc, setDoc, onSnapshot, updateDoc, deleteDoc, addDoc, collection, query, getDoc, getDocs, writeBatch } from "firebase/firestore";
     import {
         Home, Heart, Search, MoreHorizontal, User, MessageCircle, Star,
@@ -205,8 +205,37 @@
 
     const firebaseConfig = fallbackConfig;
     const app = initializeApp(firebaseConfig);
-    const auth = getAuth(app);
     const db = getFirestore(app);
+
+    // تسجيل الدخول وإنشاء الحساب عبر Firebase Android الأصلي لتجنب رفض مفتاح Web API داخل WebView.
+    let nativeAuthRequestCounter = 0;
+    const nativeAuthPendingRequests = new Map();
+
+    window.__watinNativeAuthResult = (result) => {
+        const pending = nativeAuthPendingRequests.get(result?.id);
+        if (!pending) return;
+        nativeAuthPendingRequests.delete(result.id);
+        if (result.success) {
+            pending.resolve({ user: result.user || null });
+        } else {
+            const error = new Error(result.message || 'تعذر إكمال تسجيل الدخول');
+            error.code = result.code || 'auth/internal-error';
+            pending.reject(error);
+        }
+    };
+
+    const nativeFirebaseAuth = (action, email = '', password = '', token = '') => new Promise((resolve, reject) => {
+        const channel = window.NativeFirebaseAuth;
+        if (!channel || typeof channel.postMessage !== 'function') {
+            const error = new Error('تعذر الاتصال بخدمة تسجيل الدخول في تطبيق Android');
+            error.code = 'auth/native-bridge-unavailable';
+            reject(error);
+            return;
+        }
+        const id = 'watin-auth-' + Date.now() + '-' + (++nativeAuthRequestCounter);
+        nativeAuthPendingRequests.set(id, { resolve, reject });
+        channel.postMessage(JSON.stringify({ id, action, email, password, token }));
+    });
 
     // مسارات مباشرة لقاعدة بيانات WATIN
     const IMGBB_API_KEY = "6df3de5bcbbbcff8ecba54cf17772fb2";
@@ -4581,31 +4610,21 @@
         useEffect(() => { localStorage.setItem('lgana_favorites', JSON.stringify(favorites)); }, [favorites]);
 
         useEffect(() => {
-            // ⏱️ fallback: اعرض التطبيق بعد 4 ثواني حتى لو فشل الـ auth
-            const fallbackTimer = setTimeout(() => setIsReady(true), 4000);
-
-            // لا ننشئ جلسة مجهولة تلقائياً؛ تسجيل الدخول بالبريد يتم فقط
-            // عندما يضغط المستخدم على زر الدخول أو إنشاء الحساب.
-            const initAuth = async () => {
+            // Firebase Authentication تتم عبر قناة Android الأصلية؛ لا حاجة لانتظار Web Auth.
+            let active = true;
+            const start = async () => {
                 try {
                     if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-                        await signInWithCustomToken(auth, __initial_auth_token);
+                        await nativeFirebaseAuth('customToken', '', '', __initial_auth_token);
                     }
-                } catch(e) {
-                    console.warn("Custom auth token failed, continuing to login screen:", e.code);
-                    setIsReady(true);
-                    clearTimeout(fallbackTimer);
+                } catch (e) {
+                    console.warn("Native Firebase auth initialization failed:", e.code || e.message);
+                } finally {
+                    if (active) setIsReady(true);
                 }
             };
-            initAuth();
-
-            const unsub = onAuthStateChanged(auth, (user) => {
-                // سواء نجح أو فشل الـ auth، يظهر التطبيق
-                setIsReady(true);
-                clearTimeout(fallbackTimer);
-            });
-
-            return () => { unsub(); clearTimeout(fallbackTimer); };
+            start();
+            return () => { active = false; };
         }, []);
 
 
@@ -4771,8 +4790,8 @@
                 setIsConnecting(true);
                 try {
                     const credential = loginTab === 'signup'
-                        ? await createUserWithEmailAndPassword(auth, email, password)
-                        : await signInWithEmailAndPassword(auth, email, password);
+                        ? await nativeFirebaseAuth('signUp', email, password)
+                        : await nativeFirebaseAuth('signIn', email, password);
                     const displayName = email.split('@')[0];
                     setUser({ id: credential.user.uid, name: displayName, role: 'Registered', email: credential.user.email, avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + encodeURIComponent(displayName), status: 'available', joinedAt: Date.now() });
                     setLoginModal(false);
@@ -4790,9 +4809,9 @@
                 if (!ownerEmail || !ownerPassword) return showToast("أدخل بريد المالك وكلمة المرور", "error");
                 setIsConnecting(true);
                 try {
-                    const credential = await signInWithEmailAndPassword(auth, ownerEmail, ownerPassword);
+                    const credential = await nativeFirebaseAuth('signIn', ownerEmail, ownerPassword);
                     if (credential.user.uid !== 'HcIZNCaUM7S4daO6lJl92TptVg33') {
-                        await auth.signOut();
+                        await nativeFirebaseAuth('signOut');
                         throw new Error("هذا الحساب ليس حساب مالك التطبيق");
                     }
                     setUser({ id: credential.user.uid, name: 'مالك التطبيق', role: 'SUPER_ADMIN', email: credential.user.email, avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=WATIN-OWNER', status: 'available', joinedAt: Date.now() });
