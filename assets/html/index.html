@@ -4584,20 +4584,15 @@
             // ⏱️ fallback: اعرض التطبيق بعد 4 ثواني حتى لو فشل الـ auth
             const fallbackTimer = setTimeout(() => setIsReady(true), 4000);
 
+            // لا ننشئ جلسة مجهولة تلقائياً؛ تسجيل الدخول بالبريد يتم فقط
+            // عندما يضغط المستخدم على زر الدخول أو إنشاء الحساب.
             const initAuth = async () => {
                 try {
                     if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-                        try {
-                            await signInWithCustomToken(auth, __initial_auth_token);
-                        } catch (err) {
-                            await signInAnonymously(auth).catch(() => {});
-                        }
-                    } else {
-                        await signInAnonymously(auth).catch(() => {});
+                        await signInWithCustomToken(auth, __initial_auth_token);
                     }
                 } catch(e) {
-                    console.warn("Auth init failed, continuing without auth:", e.code);
-                    // فشل الـ auth لن يمنع ظهور التطبيق
+                    console.warn("Custom auth token failed, continuing to login screen:", e.code);
                     setIsReady(true);
                     clearTimeout(fallbackTimer);
                 }
