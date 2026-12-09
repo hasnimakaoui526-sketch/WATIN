@@ -648,7 +648,14 @@
                             session = await nativeFirebaseAuth('signInAnonymously');
                         }
                         auth.currentUser = session.user || null;
-                        if (active) setFirebaseUser(session.user || null);
+                        if (active) {
+                            setFirebaseUser(session.user || null);
+                            // إذا كانت جلسة Firebase المحفوظة تخص المالك، افتح لوحة التحكم مباشرة.
+                            if (session.user?.uid === 'HcIZNCaUM7S4daO6lJl92TptVg33') {
+                                setLoggedRole('SUPER_ADMIN');
+                                setIsLoggedIn(true);
+                            }
+                        }
                     } catch (error) {
                         console.warn("Native Firebase initialization failed:", error?.code || error?.message);
                         auth.currentUser = null;
@@ -1643,7 +1650,7 @@
                                     <div className={`w-2 h-2 rounded-full ${sysHealth > 50 ? 'bg-emerald-500 animate-pulse' : 'bg-red-500'}`}></div>
                                     <span className="text-[10px] font-bold text-slate-600">النظام متصل ({sysHealth}%)</span>
                                 </div>
-                                <button onClick={() => { setIsLoggedIn(false); window.location.reload(); }} className="p-2 text-rose-500 bg-rose-50 hover:bg-rose-100 rounded-xl transition-colors btn-press flex items-center gap-2 border border-rose-100 shadow-sm" title="خروج من الإدارة">
+                                <button onClick={async () => { try { await nativeFirebaseAuth('signOut'); } catch (e) { console.warn('Admin sign-out failed:', e); } setIsLoggedIn(false); setLoggedRole(null); setFirebaseUser(null); window.location.reload(); }} className="p-2 text-rose-500 bg-rose-50 hover:bg-rose-100 rounded-xl transition-colors btn-press flex items-center gap-2 border border-rose-100 shadow-sm" title="خروج من الإدارة">
                                     <LogOut size={18} />
                                     <span className="hidden md:inline text-sm font-bold">خروج</span>
                                 </button>
