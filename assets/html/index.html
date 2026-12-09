@@ -4765,7 +4765,9 @@
         const getAllRooms = () => { let rooms = []; sections.forEach(s => { if(s.rooms) s.rooms.forEach(r => rooms.push({...r, sectionId: s.id, sectionName: s.name})); }); return rooms; };
 
         const openExternalAdmin = () => {
-            showToast("عذراً، لوحة الإدارة الخارجية غير مدعومة في هذه النسخة، استخدم الإدارة من داخل الغرفة.", "warning");
+            // لوحة الإدارة موجودة كملف محلي داخل assets/html في تطبيق WATIN.
+            // فتحها داخل نفس WebView بدلاً من إظهار رسالة تعطيل قديمة.
+            window.location.href = 'admin.html';
         };
 
         const handleDownloadClick = () => {
