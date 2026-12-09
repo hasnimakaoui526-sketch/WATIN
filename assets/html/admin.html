@@ -1199,11 +1199,17 @@
             };
 
             const handleCreateOrUpdateRoom = async () => {
-                if (!newRoom.name || !newRoom.sectionId || !newRoom.registeredUsername) return showToast("جميع البيانات مطلوبة لإنشاء الغرفة", "error");
+                if (!newRoom.name || !newRoom.registeredUsername) return showToast("اكتب اسم الغرفة واسم مديرها", "error");
 
-                const sectionId = newRoom.sectionId;
-                const section = sections.find(s => String(s.id || s.docId) === String(sectionId));
-                if (!section) return showToast("القسم غير موجود — اختر قسماً من القائمة", "error");
+                const sectionId = '__watin_chat_rooms__';
+                const sectionDocId = 'watin_chat_rooms';
+                let section = sections.find(s => String(s.id || s.docId) === sectionId || String(s.docId) === sectionDocId);
+                if (!section) {
+                    section = { id: sectionId, docId: sectionDocId, name: 'غرف الدردشة', flag: '💬', rooms: [] };
+                    await setDoc(doc(db, 'sections', sectionDocId), {
+                        id: sectionId, isSection: true, name: 'غرف الدردشة', flag: '💬', rooms: []
+                    }, { merge: true });
+                }
 
                 const expiryDate = newRoom.duration ? Date.now() + (parseInt(newRoom.duration) * 60 * 60 * 1000) : null;
                 const cap = newRoom.maxCapacity ? parseInt(newRoom.maxCapacity) : 50;
@@ -1215,7 +1221,7 @@
 
                 const roomData = {
                     id: roomId, name: newRoom.name,
-                    sectionId: section.id || sectionId, sectionName: section.name,
+                    sectionId: section.id || sectionId, sectionName: 'غرف الدردشة',
                     registeredUsername: newRoom.registeredUsername, count: 0,
                     expiry: expiryDate, status: newRoom.status || 'open',
                     allowBgChange: newRoom.allowBgChange, allowRoomImageChange: newRoom.allowRoomImageChange,
@@ -1718,7 +1724,7 @@
                         {activeTab === 'rooms' && (loggedRole === 'SUPER_ADMIN' || supervisors[firebaseUser?.uid]?.canCreateRoom) && (
                             <div className="space-y-6 animate-fade-slide">
                                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                                    <div className="glass-panel p-6 md:p-8 rounded-[2rem] shadow-sm border border-slate-100">
+                                    <div className="hidden">
                                         <div className="flex items-center justify-between mb-6 border-b border-slate-100 pb-4">
                                             <div className="flex items-center gap-3"><div className="p-2.5 bg-indigo-100 rounded-xl text-indigo-600 shadow-inner"><FolderPlus size={20} /></div><h3 className="font-extrabold text-xl text-slate-800">{isEditingSection ? 'تعديل القسم المحدد' : 'إنشاء قسم جديد'}</h3></div>
                                         </div>
@@ -1752,7 +1758,7 @@
                                         </div>
                                         <div className="space-y-5">
                                             <div><label className="text-xs font-extrabold text-slate-500 mb-2 block uppercase tracking-wider">اسم الغرفة</label><input value={newRoom.name} onChange={e => setNewRoom({ ...newRoom, name: e.target.value })} className="w-full bg-white border-2 border-slate-100 focus:border-emerald-400 focus:ring-4 focus:ring-emerald-50 rounded-2xl p-4 outline-none transition-all font-bold text-slate-700" placeholder="مثال: سوالف، سهرة..." /></div>
-                                            <div><label className="text-xs font-extrabold text-slate-500 mb-2 block uppercase tracking-wider">القسم التابعة له</label><select value={newRoom.sectionId} onChange={e => setNewRoom({ ...newRoom, sectionId: e.target.value })} className="w-full bg-white border-2 border-slate-100 focus:border-emerald-400 focus:ring-4 focus:ring-emerald-50 rounded-2xl p-4 outline-none transition-all font-bold text-slate-700"><option value="">-- اختر القسم --</option>{sections.map(s => (<option key={s.id} value={s.id}>{s.flag} {s.name}</option>))}</select></div>
+
 
                                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                                 <div><label className="text-xs font-extrabold text-slate-500 mb-2 block uppercase tracking-wider">اسم مدير الغرفة</label><input value={newRoom.registeredUsername} onChange={e => setNewRoom({ ...newRoom, registeredUsername: e.target.value })} className="w-full bg-white border-2 border-slate-100 focus:border-emerald-400 focus:ring-4 focus:ring-emerald-50 rounded-2xl p-4 outline-none transition-all font-bold text-slate-700" placeholder="الحساب الإداري" /></div>
