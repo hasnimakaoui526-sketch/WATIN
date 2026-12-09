@@ -737,8 +737,9 @@
                             setIsLoggedIn(true);
                             showToast("مرحباً بك مالك تطبيق وَتِين 👑", "success");
                         } catch (authError) {
-                            console.error("Owner sign-in failed:", authError.code);
-                            showToast("تعذر دخول المالك: تحقق من البريد وكلمة المرور", "error");
+                            console.error("Owner sign-in failed:", authError.code, authError.message, "Firebase project:", firebaseConfig.projectId);
+                            const errorCode = authError?.code || "unknown";
+                            showToast("فشل دخول المالك (" + errorCode + ") — مشروع Firebase: " + firebaseConfig.projectId, "error");
                         }
                     } else {
                         if (!uname || !upass) {
