@@ -229,7 +229,7 @@
             if (result?.event === true) {
                 const listener = nativeStoreListeners.get(result.id);
                 if (!listener) return;
-                if (result.success) listener.next(makeNativeQuerySnapshot(result.snapshot));
+                if (result.success) listener.next(result.kind === 'document' ? makeNativeDocSnapshot(result.snapshot) : makeNativeQuerySnapshot(result.snapshot));
                 else if (listener.error) listener.error(makeNativeError(result));
                 return;
             }
