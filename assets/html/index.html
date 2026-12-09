@@ -4826,8 +4826,24 @@
 
         useEffect(() => {
             if (!isReady) return;
-            // تم تدمير ونسف نظام استعادة الجلسة بالكامل لضمان فتح اللوبي دائماً
-            localStorage.removeItem('lgana_user_session');
+            // استعادة جلسة المالك المحفوظة بأمان من Firebase Authentication على الجهاز.
+            let active = true;
+            const restoreOwnerSession = async () => {
+                try {
+                    const session = await nativeFirebaseAuth('getCurrentUser');
+                    const owner = session.user;
+                    if (!active || !owner?.uid) return;
+                    if (owner.uid === 'HcIZNCaUM7S4daO6lJl92TptVg33') {
+                        setUser({ id: owner.uid, authUid: owner.uid, name: 'مالك التطبيق', role: 'SUPER_ADMIN', email: owner.email || 'hasnimakaoui526@gmail.com', avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=WATIN-OWNER', status: 'available', joinedAt: Date.now() });
+                        setLoginModal(false);
+                        setCurrentScreen('home');
+                    }
+                } catch (error) {
+                    console.warn('Owner session restore failed:', error?.code || error?.message);
+                }
+            };
+            restoreOwnerSession();
+            return () => { active = false; };
         }, [isReady]);
 
         useEffect(() => { localStorage.setItem('lgana_settings', JSON.stringify(settings)); }, [settings]);
@@ -5382,7 +5398,17 @@
             }, 2000);
         };
 
-        const handleLogout = () => { setUser(null); localStorage.removeItem('lgana_admin_session'); setCurrentScreen('home'); };
+        const handleLogout = async () => {
+            const wasOwner = user?.id === 'HcIZNCaUM7S4daO6lJl92TptVg33' || user?.role === 'SUPER_ADMIN' && user?.email === 'hasnimakaoui526@gmail.com';
+            setUser(null);
+            localStorage.removeItem('lgana_admin_session');
+            if (wasOwner) {
+                try { await nativeFirebaseAuth('signOut'); } catch (error) { console.warn('Owner sign-out failed:', error); }
+            }
+            setLoginModal(true);
+            setLoginTab('owner');
+            setCurrentScreen('home');
+        };
         const handleExitRoom = () => { setCurrentRoom(null); setUser(null); setCurrentScreen('home'); };
         const handleReturnToLobby = () => { setCurrentRoom(null); setCurrentScreen('home'); };
 
