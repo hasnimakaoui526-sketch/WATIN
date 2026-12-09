@@ -11,7 +11,7 @@ service cloud.firestore {
     }
 
     function isAppAdmin() {
-      return isSignedIn() && request.auth.uid == 'CdYNpTqftJd1INvAqli56y40OXk2';
+      return isSignedIn() && request.auth.uid == 'HcIZNCaUM7S4daO6lJl92TptVg33';
     }
 
     function supportConvRef(convId) {
