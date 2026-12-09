@@ -181,7 +181,7 @@
     import React, { useState, useEffect, useRef } from 'react';
     import ReactDOM from 'react-dom/client';
     import { initializeApp } from "firebase/app";
-    import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "firebase/auth";
+    import { getAuth, signInAnonymously, signInWithCustomToken, signInWithEmailAndPassword, onAuthStateChanged } from "firebase/auth";
     import { getFirestore, doc, setDoc, onSnapshot, updateDoc, deleteDoc, addDoc, collection, query, getDoc, getDocs, writeBatch } from "firebase/firestore";
     import {
         Home, Heart, Search, MoreHorizontal, User, MessageCircle, Star,
@@ -4515,8 +4515,8 @@
         const [favorites, setFavorites] = useState(() => JSON.parse(localStorage.getItem('lgana_favorites') || '[]'));
         const [searchQuery, setSearchQuery] = useState('');
         const [showSettings, setShowSettings] = useState(false);
-        const [loginModal, setLoginModal] = useState(false);
-        const [loginTab, setLoginTab] = useState('guest');
+        const [loginModal, setLoginModal] = useState(true);
+        const [loginTab, setLoginTab] = useState('owner');
         const [loginData, setLoginData] = useState({ username: savedLogin.username, password: '' });
         const [adminConfig, setAdminConfig] = useState({ username: 'ABD5555666', password: 'admin' });
         const [downloadLink, setDownloadLink] = useState('');
@@ -4768,6 +4768,28 @@
         };
 
         const handleModalLogin = async () => {
+            if (loginTab === 'owner') {
+                const ownerEmail = loginData.username.trim().toLowerCase();
+                const ownerPassword = loginData.password;
+                if (!ownerEmail || !ownerPassword) return showToast("أدخل بريد المالك وكلمة المرور", "error");
+                setIsConnecting(true);
+                try {
+                    const credential = await signInWithEmailAndPassword(auth, ownerEmail, ownerPassword);
+                    if (credential.user.uid !== 'HcIZNCaUM7S4daO6lJl92TptVg33') {
+                        await auth.signOut();
+                        throw new Error("هذا الحساب ليس حساب مالك التطبيق");
+                    }
+                    setUser({ id: credential.user.uid, name: 'مالك التطبيق', role: 'SUPER_ADMIN', email: credential.user.email, avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=WATIN-OWNER', status: 'available', joinedAt: Date.now() });
+                    setLoginModal(false);
+                    setCurrentScreen('home');
+                    showToast("تم تسجيل دخول المالك", "success");
+                } catch (error) {
+                    showToast(error.code === 'auth/invalid-credential' ? "البريد أو كلمة المرور غير صحيحة" : (error.message || "تعذر تسجيل دخول المالك"), "error");
+                } finally {
+                    setIsConnecting(false);
+                }
+                return;
+            }
             const inputUser = loginData.username.trim();
             const inputPass = loginData.password.trim();
 
@@ -5871,6 +5893,7 @@
                     <div className="fixed inset-0 bg-black/70 z-[3000] flex items-center justify-center px-4 animate-in fade-in" onClick={()=>setLoginModal(false)}>
                         <div className="bg-[#48c4d3] w-full max-w-sm rounded-lg shadow-2xl overflow-hidden animate-in zoom-in-95" onClick={e=>e.stopPropagation()}>
                             <div className="flex justify-around items-center pt-4 pb-2 px-2 border-b border-white/20">
+                                <button onClick={()=>setLoginTab('owner')} className={`px-4 py-1.5 text-sm font-bold transition-colors ${loginTab==='owner'?'bg-white text-black rounded-full shadow':'text-white'}`}>المالك</button>
                                 <button onClick={()=>setLoginTab('registered')} className={`px-6 py-1.5 text-sm font-bold transition-colors ${loginTab==='registered'?'bg-white text-black rounded-full shadow':'text-white'}`}>مسجل</button>
                                 <button onClick={()=>setLoginTab('member')} className={`px-6 py-1.5 text-sm font-bold transition-colors ${loginTab==='member'?'bg-white text-black rounded-full shadow':'text-white'}`}>عضو</button>
                                 <button onClick={()=>setLoginTab('guest')} className={`px-6 py-1.5 text-sm font-bold transition-colors ${loginTab==='guest'?'bg-white text-black rounded-full shadow':'text-white'}`}>زائر</button>
@@ -5878,7 +5901,7 @@
                             <div className="p-6 space-y-4">
                                 <div className="bg-white rounded-full flex items-center p-1 shadow-inner relative" dir="ltr">
                                     <div className="bg-yellow-200 rounded-full w-8 h-8 flex items-center justify-center ml-1"><User size={16} className="text-yellow-700"/></div>
-                                    <input type="text" value={loginData.username} onChange={e=>setLoginData({...loginData, username: e.target.value})} className="flex-1 text-center outline-none text-lg font-bold text-gray-800 bg-transparent" placeholder="" dir="rtl"/>
+                                    <input type={loginTab==='owner'?'email':'text'} value={loginData.username} onChange={e=>setLoginData({...loginData, username: e.target.value})} className="flex-1 text-center outline-none text-lg font-bold text-gray-800 bg-transparent" placeholder={loginTab==='owner'?'البريد الإلكتروني للمالك':'اسم المستخدم'} dir={loginTab==='owner'?'ltr':'rtl'} autoComplete={loginTab==='owner'?'username':'off'}/>
                                     <div className="bg-[#48c4d3] rounded-full w-8 h-8 flex items-center justify-center mr-1 text-white shadow"><ChevronDown size={18}/></div>
                                 </div>
                                 {loginTab !== 'guest' && (
