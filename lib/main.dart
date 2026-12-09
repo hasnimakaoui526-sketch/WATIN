@@ -193,36 +193,36 @@ class _ChatWebViewPageState extends State<ChatWebViewPage> {
     }
   }
 
-  void _setupWebView() {
-    _controller = WebViewController()
-      // JavaScript ضروري للـ React
-      ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      // خلفية سوداء عشان ما يومضش أبيض وقت التحميل
-      ..setBackgroundColor(const Color(0xFF0A0A0A))
-      // منع الـ navigation لروابط خارجية
-      ..setNavigationDelegate(
-        NavigationDelegate(
-          onPageFinished: (_) => setState(() => _isLoading = false),
-          onNavigationRequest: (req) {
-            // خليه يفتح الـ HTML بس — أي رابط تاني يتجاهله
-            if (req.url.startsWith('file://') ||
-                req.url.startsWith('about:') ||
-                req.url.contains('assets/html')) {
-              return NavigationDecision.navigate;
-            }
-            return NavigationDecision.prevent;
-          },
-        ),
-      )
-      // تسجيل دخول Firebase يتم بمكتبة Android الأصلية ومفتاح Android الخاص بالتطبيق.
-      ..addJavaScriptChannel(
-        'NativeFirebaseAuth',
-        onMessageReceived: (JavaScriptMessage message) {
-          _handleFirebaseAuthMessage(message.message);
+  Future<void> _setupWebView() async {
+    _controller = WebViewController();
+    await _controller.setJavaScriptMode(JavaScriptMode.unrestricted);
+    await _controller.setBackgroundColor(const Color(0xFF0A0A0A));
+    await _controller.setNavigationDelegate(
+      NavigationDelegate(
+        onPageFinished: (_) {
+          if (mounted) setState(() => _isLoading = false);
         },
-      )
-      // ─── إعدادات Android المهمة ───────────────────────────────────────────
-      ..loadFlutterAsset('assets/html/index.html');
+        onNavigationRequest: (req) {
+          // خليه يفتح الـ HTML بس — أي رابط تاني يتجاهله
+          if (req.url.startsWith('file://') ||
+              req.url.startsWith('about:') ||
+              req.url.contains('assets/html')) {
+            return NavigationDecision.navigate;
+          }
+          return NavigationDecision.prevent;
+        },
+      ),
+    );
+
+    // يجب تسجيل قناة المصادقة قبل تحميل صفحة HTML حتى لا يسبقها WebView.
+    await _controller.addJavaScriptChannel(
+      'NativeFirebaseAuth',
+      onMessageReceived: (JavaScriptMessage message) {
+        _handleFirebaseAuthMessage(message.message);
+      },
+    );
+    await _controller.loadFlutterAsset('assets/html/index.html');
+
 
     // الإعدادات الخاصة بـ Android — دي اللي بتحل مشكلة الأنيميشن والمايك
     if (_controller.platform is AndroidWebViewController) {
