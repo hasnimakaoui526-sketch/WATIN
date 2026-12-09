@@ -1,8 +1,4 @@
-// lib/firebase_options.dart
-// ============================================================
-// Jordan Audio Forum — Firebase Config (مشروعك الخاص)
-// ============================================================
-
+// Firebase configuration for WATIN
 import 'package:firebase_core/firebase_core.dart' show FirebaseOptions;
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb, TargetPlatform;
 
@@ -19,31 +15,30 @@ class DefaultFirebaseOptions {
     }
   }
 
-  // إعدادات الويب — مشروع jordan-audio-final
   static const FirebaseOptions web = FirebaseOptions(
-    apiKey:            'AIzaSyARKNYSpoSVZB8789YxjxgValR9o5pRxks',
-    appId:             '1:837211758188:web:d631e16b25279287738249',
-    messagingSenderId: '837211758188',
-    projectId:         'jordan-audio-final',
-    storageBucket:     'jordan-audio-final.firebasestorage.app',
+    apiKey: 'AIzaSyDl21yOWxR1RCIe85VamuJxFmI3psYYwG4',
+    appId: '1:515051218174:web:5f444a381ef24f2a5031af',
+    messagingSenderId: '515051218174',
+    projectId: 'watin-6521d',
+    storageBucket: 'watin-6521d.firebasestorage.app',
+    authDomain: 'watin-6521d.firebaseapp.com',
   );
 
-  // إعدادات Android — مشروع jordan-audio-final
   static const FirebaseOptions android = FirebaseOptions(
-    apiKey:            'AIzaSyARKNYSpoSVZB8789YxjxgValR9o5pRxks',
-    appId:             '1:837211758188:android:d631e16b25279287738249',
-    messagingSenderId: '837211758188',
-    projectId:         'jordan-audio-final',
-    storageBucket:     'jordan-audio-final.firebasestorage.app',
+    apiKey: 'AIzaSyB8OVOM0XDL87dYNDaC7aD1ov0XOfeUfUE',
+    appId: '1:515051218174:android:5a3675ef525769b55031af',
+    messagingSenderId: '515051218174',
+    projectId: 'watin-6521d',
+    storageBucket: 'watin-6521d.firebasestorage.app',
   );
 
-  // إعدادات iOS — مشروع jordan-audio-final
+  // iOS is not configured yet; register an iOS app in Firebase before using this target.
   static const FirebaseOptions ios = FirebaseOptions(
-    apiKey:            'AIzaSyARKNYSpoSVZB8789YxjxgValR9o5pRxks',
-    appId:             '1:837211758188:ios:d631e16b25279287738249',
-    messagingSenderId: '837211758188',
-    projectId:         'jordan-audio-final',
-    storageBucket:     'jordan-audio-final.firebasestorage.app',
-    iosBundleId:       'com.jordanaudioforumx.app',
+    apiKey: 'AIzaSyDl21yOWxR1RCIe85VamuJxFmI3psYYwG4',
+    appId: '1:515051218174:web:5f444a381ef24f2a5031af',
+    messagingSenderId: '515051218174',
+    projectId: 'watin-6521d',
+    storageBucket: 'watin-6521d.firebasestorage.app',
+    authDomain: 'watin-6521d.firebaseapp.com',
   );
 }
