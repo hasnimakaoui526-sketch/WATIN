@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'dart:convert';
 import 'dart:async';
+import 'package:image_picker/image_picker.dart';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -14,6 +15,13 @@ import 'package:webview_flutter_android/webview_flutter_android.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  try {
+    if (FirebaseAuth.instance.currentUser == null) {
+      await FirebaseAuth.instance.signInAnonymously();
+    }
+  } catch (error) {
+    debugPrint('WATIN anonymous sign-in unavailable: $error');
+  }
 
   // شاشة كاملة بدون status bar — نفس إحساس التطبيق الأصلي
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
@@ -203,6 +211,54 @@ class _ChatWebViewPageState extends State<ChatWebViewPage> {
     }
   }
 
+
+  Future<void> _handleNativeImagePickerMessage(String rawMessage) async {
+    Map<String, dynamic> payload;
+    try {
+      payload = Map<String, dynamic>.from(jsonDecode(rawMessage) as Map);
+    } catch (_) {
+      return;
+    }
+    final requestId = payload['id']?.toString();
+    if (requestId == null || requestId.isEmpty) return;
+
+    Map<String, dynamic> response;
+    try {
+      final XFile? image = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 42,
+        maxWidth: 720,
+        maxHeight: 720,
+      );
+      if (image == null) {
+        response = {'id': requestId, 'success': false, 'cancelled': true};
+      } else {
+        final bytes = await image.readAsBytes();
+        response = {
+          'id': requestId,
+          'success': true,
+          'name': image.name,
+          'mimeType': image.mimeType ?? 'image/jpeg',
+          'base64': base64Encode(bytes),
+        };
+      }
+    } catch (error) {
+      response = {
+        'id': requestId,
+        'success': false,
+        'message': error.toString(),
+      };
+    }
+
+    try {
+      final resultJson = jsonEncode(response);
+      await _controller.runJavaScript(
+        'window.__watinNativeImageResult && window.__watinNativeImageResult($resultJson);',
+      );
+    } catch (_) {
+      // The page may have been closed while the gallery was open.
+    }
+  }
 
   dynamic _toWireFirestoreValue(dynamic value) {
     if (value is Timestamp) return value.toDate().millisecondsSinceEpoch;
@@ -496,6 +552,12 @@ class _ChatWebViewPageState extends State<ChatWebViewPage> {
       'NativeFirebaseStore',
       onMessageReceived: (JavaScriptMessage message) {
         _handleNativeFirestoreMessage(message.message);
+      },
+    );
+    await _controller.addJavaScriptChannel(
+      'NativeImagePicker',
+      onMessageReceived: (JavaScriptMessage message) {
+        _handleNativeImagePickerMessage(message.message);
       },
     );
     await _controller.loadFlutterAsset('assets/html/index.html');
