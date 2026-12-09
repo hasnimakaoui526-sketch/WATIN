@@ -1752,7 +1752,7 @@
                                         </div>
                                     </div>
 
-                                    <div className="glass-panel p-6 md:p-8 rounded-[2rem] shadow-sm border border-slate-100" ref={roomFormRef}>
+                                    <div className="glass-panel p-6 md:p-8 rounded-[2rem] shadow-sm border border-slate-100 lg:col-span-2" ref={roomFormRef}>
                                         <div className="flex items-center justify-between mb-6 border-b border-slate-100 pb-4">
                                             <div className="flex items-center gap-3"><div className={`p-2.5 rounded-xl text-white shadow-inner ${isEditingRoom ? 'bg-amber-500' : 'bg-emerald-500'}`}>{isEditingRoom ? <Edit3 size={20} /> : <Plus size={20} />}</div><h3 className="font-extrabold text-xl text-slate-800">{isEditingRoom ? 'تعديل بيانات الغرفة' : 'تأسيس غرفة جديدة'}</h3></div>
                                         </div>
@@ -1848,8 +1848,34 @@
 
                                 <div className="glass-panel p-6 md:p-8 rounded-[2rem] shadow-sm border border-slate-100 mt-8">
                                     <h3 className="font-extrabold text-xl text-slate-800 mb-6 flex items-center gap-2"><Radio size={22} className="text-indigo-500" /> إدارة الغرف حسب الأقسام 📡</h3>
-                                    <div className="space-y-8">
-                                        {sections.map(section => (
+                                    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+                                        {sections.flatMap(section => (section.rooms || []).map(room => ({ ...room, sectionId: section.id, sectionName: section.name }))).map(room => (
+                                            <div key={room.id} className={`bg-white border border-slate-100 p-5 rounded-[1.5rem] shadow-sm hover:shadow-md transition-all ${room.status === 'disabled' ? 'opacity-80 grayscale' : ''}`}>
+                                                <div className="flex items-start justify-between gap-3">
+                                                    <div className="min-w-0">
+                                                        <h4 className="font-black text-slate-800 text-lg truncate">{room.name}</h4>
+                                                        <div className="text-[11px] text-slate-500 mt-1">مدير الغرفة: {room.registeredUsername || 'غير محدد'}</div>
+                                                    </div>
+                                                    <div className="flex items-center gap-1">
+                                                        <button onClick={() => setMonitoringRoom({ id: room.id, name: room.name })} className="p-2 text-emerald-600 bg-emerald-50 rounded-lg" title="مراقبة"><Eye size={16}/></button>
+                                                        <button onClick={() => setViewRoomAccounts({ ...room, secName: 'غرف الدردشة' })} className="p-2 text-amber-500 bg-amber-50 rounded-lg" title="الحسابات"><Key size={16}/></button>
+                                                        <button onClick={() => startEditRoom(room)} className="p-2 text-indigo-500 bg-indigo-50 rounded-lg" title="تعديل"><Edit3 size={16}/></button>
+                                                        <button onClick={() => handleDeleteRoom(room, room.sectionId)} className="p-2 text-rose-500 bg-rose-50 rounded-lg" title="حذف"><Trash2 size={16}/></button>
+                                                    </div>
+                                                </div>
+                                                <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between gap-3">
+                                                    <span className="text-[10px] text-slate-500 font-bold">السعة: {room.maxCapacity || '∞'}</span>
+                                                    <select value={room.status || 'open'} onChange={e => updateRoomStatus(room.sectionId, room.id, e.target.value)} className="text-xs font-bold p-2 rounded-lg border border-slate-200 bg-white">
+                                                        <option value="open">🟢 مفتوحة</option>
+                                                        <option value="invisible">👻 مخفية</option>
+                                                        <option value="disabled">❄️ مجمدة</option>
+                                                    </select>
+                                                </div>
+                                            </div>
+                                        ))}
+                                        {sections.every(section => !(section.rooms || []).length) && <div className="col-span-full text-center p-10 text-slate-400 font-bold border-2 border-dashed rounded-2xl">لا توجد غرف دردشة بعد. أنشئ أول غرفة من النموذج أعلاه.</div>}
+                                    </div>
+                                    <div className="hidden">
                                             <div key={section.id} className="bg-slate-50/50 p-5 md:p-6 rounded-3xl border border-slate-200 shadow-sm">
                                                 <h4 className="font-black text-xl text-slate-800 mb-5 flex items-center gap-3 border-b border-slate-200 pb-3">
                                                     <span className="text-3xl bg-white w-12 h-12 flex items-center justify-center rounded-xl shadow-sm border border-slate-100">{section.flag}</span>
