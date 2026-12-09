@@ -163,13 +163,196 @@
         import React, { useState, useEffect, useRef } from 'react';
         import ReactDOM from 'react-dom/client';
         import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip } from 'recharts';
-        import { initializeApp } from "firebase/app";
-        import { getAuth, signInAnonymously, signInWithCustomToken, signInWithEmailAndPassword, onAuthStateChanged } from "firebase/auth";
-
-        import { getFirestore, doc, setDoc, onSnapshot, updateDoc, deleteDoc, collection, getDoc, query, orderBy, limit, addDoc, limitToLast, writeBatch, getDocs, where } from "firebase/firestore";
+        // لوحة الإدارة تستخدم Firebase Android الأصلي عبر قنوات WebView الآمنة.
         import {
             Home, Users, Settings, LogOut, Shield, Crown, CheckCircle, AlertCircle, Trash2, Edit3, Plus, Image as ImageIcon, Save, Activity, Flag, X, Headphones, Briefcase, ShieldCheck, Copy, BarChart3, Server, FolderPlus, Key, Palette, Star, Download, FileText, Send, Search, Zap, Radio, Globe, TerminalSquare, AlertTriangle, Eye, MessageSquare, MessageCircle, MicOff, Ban, UserMinus, Volume2, User, Clock, Mic, RefreshCw, Camera, Sparkles, Gamepad2, MapPin, Vote, Menu as MenuIcon, ChevronRight, ChevronLeft, Check, Filter, Timer, Video, VideoOff, Lock, Unlock, UserCog, MonitorOff, History, Loader2, Skull
         } from 'lucide-react';
+
+
+        let nativeAuthRequestCounter = 0;
+        const nativeAuthPendingRequests = new Map();
+
+        window.__watinNativeAuthResult = (result) => {
+            const pending = nativeAuthPendingRequests.get(result?.id);
+            if (!pending) return;
+            nativeAuthPendingRequests.delete(result.id);
+            if (result.success) {
+                pending.resolve({ user: result.user || null });
+            } else {
+                const error = new Error(result.message || 'تعذر إكمال تسجيل الدخول');
+                error.code = result.code || 'auth/native-error';
+                pending.reject(error);
+            }
+        };
+
+        const nativeFirebaseAuth = (action, email = '', password = '', token = '') => new Promise((resolve, reject) => {
+            const channel = window.NativeFirebaseAuth;
+            if (!channel || typeof channel.postMessage !== 'function') {
+                const error = new Error('قناة مصادقة Android غير متاحة داخل لوحة الإدارة');
+                error.code = 'auth/native-bridge-unavailable';
+                reject(error);
+                return;
+            }
+            const id = 'watin-admin-auth-' + Date.now() + '-' + (++nativeAuthRequestCounter);
+            nativeAuthPendingRequests.set(id, { resolve, reject });
+            channel.postMessage(JSON.stringify({ id, action, email, password, token }));
+        });
+
+        let nativeStoreRequestCounter = 0;
+        const nativeStorePendingRequests = new Map();
+        const nativeStoreListeners = new Map();
+
+        const makeNativeError = (result) => {
+            const error = new Error(result?.message || 'تعذر الاتصال بقاعدة بيانات وَتِين');
+            error.code = result?.code || 'firestore/native-error';
+            return error;
+        };
+
+        const makeNativeDocSnapshot = (document) => ({
+            id: document?.id || '',
+            ref: { id: document?.id || '', path: document?.path || '' },
+            exists: () => document?.exists === true,
+            data: () => document?.data || {}
+        });
+
+        const makeNativeQuerySnapshot = (snapshot) => {
+            const docs = (snapshot?.docs || []).map(makeNativeDocSnapshot);
+            return {
+                docs,
+                size: docs.length,
+                empty: docs.length === 0,
+                forEach: (callback) => docs.forEach(callback)
+            };
+        };
+
+        window.__watinNativeFirestoreResult = (result) => {
+            if (result?.event === true) {
+                const listener = nativeStoreListeners.get(result.id);
+                if (!listener) return;
+                if (result.success) listener.next(makeNativeQuerySnapshot(result.snapshot));
+                else if (listener.error) listener.error(makeNativeError(result));
+                return;
+            }
+            const pending = nativeStorePendingRequests.get(result?.id);
+            if (!pending) return;
+            nativeStorePendingRequests.delete(result.id);
+            if (result.success) pending.resolve(result);
+            else pending.reject(makeNativeError(result));
+        };
+
+        const nativeFirestoreCall = (action, payload = {}) => new Promise((resolve, reject) => {
+            const channel = window.NativeFirebaseStore;
+            if (!channel || typeof channel.postMessage !== 'function') {
+                const error = new Error('قناة قاعدة بيانات Android غير متاحة داخل لوحة الإدارة');
+                error.code = 'firestore/native-bridge-unavailable';
+                reject(error);
+                return;
+            }
+            const id = 'watin-admin-db-' + Date.now() + '-' + (++nativeStoreRequestCounter);
+            nativeStorePendingRequests.set(id, { resolve, reject });
+            channel.postMessage(JSON.stringify({ ...payload, id, action }));
+        });
+
+        const cleanNativeData = (data) => JSON.parse(JSON.stringify(data ?? {}));
+
+        // مراجع Firestore خفيفة تُرسل مساراتها إلى Firebase الأصلي في Android.
+        const collection = (_db, ...segments) => ({
+            __kind: 'collection',
+            path: segments.filter(Boolean).join('/')
+        });
+        const doc = (_db, ...segments) => ({
+            __kind: 'document',
+            path: segments.filter(Boolean).join('/')
+        });
+        const orderBy = (field, direction = 'asc') => ({ kind: 'orderBy', field, direction });
+        const limit = (value) => ({ kind: 'limit', value });
+        const limitToLast = (value) => ({ kind: 'limitToLast', value });
+        const where = (field, op, value) => ({ kind: 'where', field, op, value });
+        const query = (reference, ...constraints) => {
+            const result = { ...reference, filters: [...(reference.filters || [])], orders: [...(reference.orders || [])] };
+            for (const constraint of constraints) {
+                if (constraint.kind === 'where') result.filters.push({ field: constraint.field, op: constraint.op, value: constraint.value });
+                if (constraint.kind === 'orderBy') result.orders.push({ field: constraint.field, direction: constraint.direction });
+                if (constraint.kind === 'limit') result.limit = constraint.value;
+                if (constraint.kind === 'limitToLast') result.limitToLast = constraint.value;
+            }
+            return result;
+        };
+
+        const onSnapshot = (reference, onNext, onError = null) => {
+            const id = 'watin-admin-listener-' + Date.now() + '-' + (++nativeStoreRequestCounter);
+            nativeStoreListeners.set(id, { next: onNext, error: onError });
+            nativeFirestoreCall('subscribe', {
+                subscriptionId: id,
+                kind: reference.__kind === 'document' ? 'document' : 'query',
+                path: reference.path,
+                filters: reference.filters || [],
+                orders: reference.orders || [],
+                limit: reference.limit ?? null,
+                limitToLast: reference.limitToLast ?? null
+            }).catch((error) => {
+                nativeStoreListeners.delete(id);
+                if (onError) onError(error);
+                else console.warn(error);
+            });
+            return () => {
+                nativeStoreListeners.delete(id);
+                nativeFirestoreCall('unsubscribe', { subscriptionId: id }).catch(() => {});
+            };
+        };
+
+        const getDoc = async (reference) => {
+            const result = await nativeFirestoreCall('getDoc', { path: reference.path });
+            return makeNativeDocSnapshot(result.document);
+        };
+        const getDocs = async (reference) => {
+            const result = await nativeFirestoreCall('getDocs', {
+                path: reference.path,
+                filters: reference.filters || [],
+                orders: reference.orders || [],
+                limit: reference.limit ?? null,
+                limitToLast: reference.limitToLast ?? null
+            });
+            return makeNativeQuerySnapshot(result.snapshot);
+        };
+        const setDoc = (reference, data, options = {}) => nativeFirestoreCall('setDoc', {
+            path: reference.path,
+            data: cleanNativeData(data),
+            merge: options.merge === true
+        });
+        const updateDoc = (reference, data) => nativeFirestoreCall('updateDoc', {
+            path: reference.path,
+            data: cleanNativeData(data)
+        });
+        const deleteDoc = (reference) => nativeFirestoreCall('deleteDoc', { path: reference.path });
+        const addDoc = async (reference, data) => {
+            const result = await nativeFirestoreCall('addDoc', {
+                path: reference.path,
+                data: cleanNativeData(data)
+            });
+            return result.reference;
+        };
+        const writeBatch = (_db) => {
+            const operations = [];
+            const batch = {
+                set(reference, data, options = {}) {
+                    operations.push({ type: 'set', path: reference.path, data: cleanNativeData(data), merge: options.merge === true });
+                    return batch;
+                },
+                update(reference, data) {
+                    operations.push({ type: 'update', path: reference.path, data: cleanNativeData(data) });
+                    return batch;
+                },
+                delete(reference) {
+                    operations.push({ type: 'delete', path: reference.path });
+                    return batch;
+                },
+                commit() {
+                    return nativeFirestoreCall('batch', { operations });
+                }
+            };
+            return batch;
+        };
 
         const INJECTED_CLIENT_ID = "PLACEHOLDER_CLIENT_ID";
         const INJECTED_APP_NAME = "PLACEHOLDER_APP_NAME";
@@ -187,12 +370,11 @@
     appId: "1:515051218174:web:5f444a381ef24f2a5031af"
 };
 
-        // استخدم إعدادات تطبيق WATIN Web المسجلة في Firebase حصراً.
-        // لا نسمح بإعداد __firebase_config خارجي بتبديل مشروع المصادقة.
+        // Firebase Native Android هو مصدر المصادقة وقاعدة البيانات في لوحة الإدارة.
+        // لا يتم استدعاء Firebase Web SDK هنا، لذلك لا يعتمد دخول المالك على Web API Key.
         const firebaseConfig = fallbackConfig;
-        const app = initializeApp(firebaseConfig);
-        const auth = getAuth(app);
-        const db = getFirestore(app);
+        const auth = { currentUser: null };
+        const db = { projectId: firebaseConfig.projectId };
 
         const DEFAULT_SECTIONS = [{ id: 'sec1', name: 'القسم العام', flag: '👑', rooms: [{ id: 'room101', name: 'الغرفة الرئيسية', registeredUsername: 'الادارة', count: 0, memberPass: '123', registeredPass: 'admin', allowBgChange: true, allowRoomImageChange: true, maxCapacity: 50, maxMasters: 15, maxAdmins: 15, maxMembers: 15, status: 'open' }] }];
         const IMGBB_API_KEY = "6df3de5bcbbbcff8ecba54cf17772fb2";
@@ -457,53 +639,24 @@
             };
 
             useEffect(() => {
-                let isResolved = false;
-                const fallbackTimer = setTimeout(() => {
-                    if (!isResolved) {
-                        isResolved = true;
-                        setIsReady(true);
-                    }
-                }, 2500);
-
+                let active = true;
                 const initAuth = async () => {
                     try {
-                        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-                            try {
-                                await signInWithCustomToken(auth, __initial_auth_token);
-                            } catch (error) {
-                                console.warn("Initial custom token sign-in failed:", error?.code);
-                                await signInAnonymously(auth).catch(() => { });
-                            }
-                        } else if (!auth.currentUser) {
-                            await signInAnonymously(auth).catch((error) => {
-                                console.warn("Anonymous auth unavailable:", error?.code);
-                            });
+                        let session = await nativeFirebaseAuth('getCurrentUser');
+                        if (!session.user) {
+                            session = await nativeFirebaseAuth('signInAnonymously');
                         }
+                        auth.currentUser = session.user || null;
+                        if (active) setFirebaseUser(session.user || null);
                     } catch (error) {
-                        console.warn("Firebase initialization auth failed:", error?.code || error?.message);
+                        console.warn("Native Firebase initialization failed:", error?.code || error?.message);
+                        auth.currentUser = null;
                     } finally {
-                        if (!isResolved) {
-                            isResolved = true;
-                            clearTimeout(fallbackTimer);
-                            setIsReady(true);
-                        }
+                        if (active) setIsReady(true);
                     }
                 };
-
                 initAuth();
-                const unsubscribe = onAuthStateChanged(auth, (user) => {
-                    setFirebaseUser(user);
-                    if (!isResolved) {
-                        isResolved = true;
-                        clearTimeout(fallbackTimer);
-                        setIsReady(true);
-                    }
-                });
-
-                return () => {
-                    clearTimeout(fallbackTimer);
-                    unsubscribe();
-                };
+                return () => { active = false; };
             }, []);
 
             // --- 🚀 جلب البيانات - تطبيق مستقل بالكامل 🚀 ---
@@ -735,12 +888,14 @@
                         try {
                             // جلسة Web Authentication هذه هي نفسها التي تستخدمها Firestore
                             // للتحقق من UID المالك في قواعد الأمان.
-                            const credential = await signInWithEmailAndPassword(auth, uname, ownerPassword);
+                            const credential = await nativeFirebaseAuth('signIn', uname, ownerPassword);
                             if (credential.user.uid !== 'HcIZNCaUM7S4daO6lJl92TptVg33') {
-                                await auth.signOut();
+                                await nativeFirebaseAuth('signOut');
+                                auth.currentUser = null;
                                 showToast("تم التحقق من الحساب لكنه ليس حساب مالك التطبيق", "error");
                                 return;
                             }
+                            auth.currentUser = credential.user;
                             setFirebaseUser(credential.user);
                             setLoggedRole('SUPER_ADMIN');
                             setIsLoggedIn(true);
