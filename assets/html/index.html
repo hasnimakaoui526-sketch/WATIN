@@ -276,7 +276,12 @@
         id: raw.id || '',
         exists: () => raw.exists === true,
         data: () => raw.data || {},
-        ref: { id: raw.id || '', path: raw.path || '' }
+        ref: {
+            __watinNativeFirestoreRef: true,
+            kind: 'document',
+            id: raw.id || '',
+            path: raw.path || ''
+        }
     });
     const nativeQuerySnapshot = (raw = {}) => {
         const docs = (raw.docs || []).map(nativeDocumentSnapshot);
@@ -2536,7 +2541,7 @@
             if(pollForm.duration < 20) return showToast("أقل وقت للتصويت هو 20 ثانية", "error");
             try {
                 const pollData = { question: pollForm.question, duration: parseInt(pollForm.duration), endTime: Date.now() + (parseInt(pollForm.duration) * 1000), options: validOptions.map(opt => ({ text: opt, votes: [] })) };
-                await addDoc(getColRef(`messages_${room.id}`), { type: 'poll', pollData, sender: currentUser.name, senderId: currentUser.id, avatar: currentUser.avatar, timeFull: Date.now(), time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) });
+                await addDoc(getColRef(`messages_${room.id}`), { type: 'poll', pollData, sender: currentUser.name, senderId: currentUser.authUid || currentUser.id, userId: currentUser.id, avatar: currentUser.avatar, timeFull: Date.now(), time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) });
                 showToast("تم إطلاق التصويت بنجاح! 📊", "success");
                 setEventFormType(null); setPollForm({ question: '', options: ['',''], duration: 30 });
             } catch(e) { showToast("حدث خطأ", "error"); }
@@ -2546,7 +2551,7 @@
             if(!gameForm.word.trim()) return showToast("الرجاء كتابة الكلمة المطلوبة", "error");
             try {
                 const gameData = { word: gameForm.word.trim(), prize: parseInt(gameForm.prize) || 50, winner: null };
-                await addDoc(getColRef(`messages_${room.id}`), { type: 'game', gameData, sender: currentUser.name, senderId: currentUser.id, avatar: currentUser.avatar, timeFull: Date.now(), time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) });
+                await addDoc(getColRef(`messages_${room.id}`), { type: 'game', gameData, sender: currentUser.name, senderId: currentUser.authUid || currentUser.id, userId: currentUser.id, avatar: currentUser.avatar, timeFull: Date.now(), time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) });
                 showToast("تم إطلاق اللعبة بنجاح! 🎲", "success");
                 setEventFormType(null); setGameForm({ word: '', prize: 100 });
             } catch(e) { showToast("حدث خطأ", "error"); }
@@ -2557,7 +2562,7 @@
             if (onlineUsers.length === 0) return showToast("لا يوجد أعضاء كافين للقرعة!", "error");
             const winner = onlineUsers[Math.floor(Math.random() * onlineUsers.length)];
             try {
-                await addDoc(getColRef(`messages_${room.id}`), { text: `\n✨ 🎁 سحب عشوائي (قرعة) ✨\n\n🎉 مبروك! الفائز في السحب العشوائي هو صاحب الحظ:\n\n✨ [ ${winner.name} ] ✨\n\nتستاهل كل خير يا بطل! 🎊\n`, type: 'system', timeFull: Date.now() });
+                await addDoc(getColRef(`messages_${room.id}`), { text: `\n✨ 🎁 سحب عشوائي (قرعة) ✨\n\n🎉 مبروك! الفائز في السحب العشوائي هو صاحب الحظ:\n\n✨ [ ${winner.name} ] ✨\n\nتستاهل كل خير يا بطل! 🎊\n`, type: 'system', senderId: currentUser.authUid || currentUser.id, userId: currentUser.id, timeFull: Date.now() });
                 showToast("تم إعلان الفائز في الشات!", "success");
             } catch(e) { showToast("حدث خطأ", "error"); }
         };
@@ -3045,7 +3050,7 @@
                                 setDoc(getDocRef('saved_members', currentUser.id), { xp: newXp, points: newXp }, { merge: true });
                                 if (onUpdateUser) onUpdateUser({ ...currentUser, xp: newXp, points: newXp });
                             }
-                            await addDoc(getColRef(`messages_${room.id}`), { text: `\n🎉 ألف مبروك لـ [ ${currentUser.name} ] فوزه بلعبة الكلمات وربح ${activeGame.gameData.prize} XP! 🎊\n`, type: 'system', timeFull: Date.now() });
+                            await addDoc(getColRef(`messages_${room.id}`), { text: `\n🎉 ألف مبروك لـ [ ${currentUser.name} ] فوزه بلعبة الكلمات وربح ${activeGame.gameData.prize} XP! 🎊\n`, type: 'system', senderId: currentUser.authUid || currentUser.id, userId: currentUser.id, timeFull: Date.now() });
                         }
                     }
                 }
