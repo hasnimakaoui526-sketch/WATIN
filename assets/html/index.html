@@ -5890,7 +5890,7 @@
                 )}
 
                 {loginModal && (
-                    <div className="fixed inset-0 bg-black/70 z-[3000] flex items-center justify-center px-4 animate-in fade-in" onClick={()=>setLoginModal(false)}>
+                    <div className="fixed inset-0 bg-black/70 z-[3000] flex items-center justify-center px-4 animate-in fade-in" onClick={e=>e.stopPropagation()}>
                         <div className="bg-[#48c4d3] w-full max-w-sm rounded-lg shadow-2xl overflow-hidden animate-in zoom-in-95" onClick={e=>e.stopPropagation()}>
                             <div className="flex justify-around items-center pt-4 pb-2 px-2 border-b border-white/20">
                                 <button onClick={()=>setLoginTab('owner')} className={`px-4 py-1.5 text-sm font-bold transition-colors ${loginTab==='owner'?'bg-white text-black rounded-full shadow':'text-white'}`}>المالك</button>
@@ -5913,7 +5913,7 @@
                                 <div className="flex justify-between items-center pt-2">
                                     <button className="flex items-center gap-1.5 text-[#004d40] font-bold text-sm"><SaveIcon size={18}/> حفظ</button>
                                     <div className="flex gap-2">
-                                        <button onClick={() => setLoginModal(false)} className="bg-[#ff6b6b] text-white px-5 py-1.5 rounded-full font-bold shadow hover:bg-red-500 transition-transform active:scale-95">الغاء</button>
+                                        
                                         <button onClick={handleModalLogin} disabled={isConnecting} className="bg-[#b2dfdb] text-teal-900 px-5 py-1.5 rounded-full font-bold shadow hover:bg-teal-200 transition-all active:scale-95 disabled:opacity-80 flex items-center justify-center min-w-[80px]">
                                             {isConnecting ? <span className="animate-pulse">جاري...</span> : 'دخول'}
                                         </button>
