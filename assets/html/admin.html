@@ -792,7 +792,7 @@
                     clearInterval(heartbeat);
                     if (isLoggedIn && loggedRole === 'SUPER_ADMIN') setDoc(lockRef, { active: false }, { merge: true }).catch(e => console.log(e));
                 };
-            }, [isReady, isLoggedIn, loggedRole]);
+            }, [isReady, isLoggedIn, loggedRole, firebaseUser]);
 
             useEffect(() => {
                 if (!monitoringRoom) return;
@@ -891,7 +891,9 @@
                             const credential = await nativeFirebaseAuth('signIn', uname, ownerPassword);
                             if (credential.user.uid !== 'HcIZNCaUM7S4daO6lJl92TptVg33') {
                                 await nativeFirebaseAuth('signOut');
-                                auth.currentUser = null;
+                                const anonymousSession = await nativeFirebaseAuth('signInAnonymously').catch(() => ({ user: null }));
+                                auth.currentUser = anonymousSession.user || null;
+                                setFirebaseUser(anonymousSession.user || null);
                                 showToast("تم التحقق من الحساب لكنه ليس حساب مالك التطبيق", "error");
                                 return;
                             }
