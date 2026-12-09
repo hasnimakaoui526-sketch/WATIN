@@ -181,7 +181,7 @@
     import React, { useState, useEffect, useRef } from 'react';
     import ReactDOM from 'react-dom/client';
     import { initializeApp } from "firebase/app";
-    import { getAuth, signInAnonymously, signInWithCustomToken, signInWithEmailAndPassword, onAuthStateChanged } from "firebase/auth";
+    import { getAuth, signInAnonymously, signInWithCustomToken, signInWithEmailAndPassword, createUserWithEmailAndPassword, onAuthStateChanged } from "firebase/auth";
     import { getFirestore, doc, setDoc, onSnapshot, updateDoc, deleteDoc, addDoc, collection, query, getDoc, getDocs, writeBatch } from "firebase/firestore";
     import {
         Home, Heart, Search, MoreHorizontal, User, MessageCircle, Star,
@@ -4768,6 +4768,27 @@
         };
 
         const handleModalLogin = async () => {
+            if (loginTab === 'account' || loginTab === 'signup') {
+                const email = loginData.username.trim().toLowerCase();
+                const password = loginData.password;
+                if (!email || !password) return showToast('أدخل البريد الإلكتروني وكلمة المرور', 'error');
+                if (password.length < 6) return showToast('كلمة المرور يجب أن تكون 6 أحرف على الأقل', 'error');
+                setIsConnecting(true);
+                try {
+                    const credential = loginTab === 'signup'
+                        ? await createUserWithEmailAndPassword(auth, email, password)
+                        : await signInWithEmailAndPassword(auth, email, password);
+                    const displayName = email.split('@')[0];
+                    setUser({ id: credential.user.uid, name: displayName, role: 'Registered', email: credential.user.email, avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + encodeURIComponent(displayName), status: 'available', joinedAt: Date.now() });
+                    setLoginModal(false);
+                    setCurrentScreen('home');
+                    showToast(loginTab === 'signup' ? 'تم إنشاء الحساب بنجاح' : 'تم تسجيل الدخول بنجاح', 'success');
+                } catch (error) {
+                    const msg = error.code === 'auth/email-already-in-use' ? 'هذا البريد مسجل مسبقاً، اختر دخول حساب' : error.code === 'auth/weak-password' ? 'كلمة المرور ضعيفة' : error.code === 'auth/invalid-credential' ? 'البريد أو كلمة المرور غير صحيحة' : error.code === 'auth/operation-not-allowed' ? 'فعّل تسجيل البريد وكلمة المرور في Firebase Authentication' : (error.message || 'تعذر إكمال العملية');
+                    showToast(msg, 'error');
+                } finally { setIsConnecting(false); }
+                return;
+            }
             if (loginTab === 'owner') {
                 const ownerEmail = loginData.username.trim().toLowerCase();
                 const ownerPassword = loginData.password;
@@ -5894,6 +5915,8 @@
                         <div className="bg-[#48c4d3] w-full max-w-sm rounded-lg shadow-2xl overflow-hidden animate-in zoom-in-95" onClick={e=>e.stopPropagation()}>
                             <div className="flex justify-around items-center pt-4 pb-2 px-2 border-b border-white/20">
                                 <button onClick={()=>setLoginTab('owner')} className={`px-4 py-1.5 text-sm font-bold transition-colors ${loginTab==='owner'?'bg-white text-black rounded-full shadow':'text-white'}`}>المالك</button>
+                                <button onClick={()=>setLoginTab('account')} className={`px-3 py-1.5 text-sm font-bold ${loginTab==='account'?'bg-white text-black rounded-full shadow':'text-white'}`}>دخول حساب</button>
+                                <button onClick={()=>setLoginTab('signup')} className={`px-3 py-1.5 text-sm font-bold ${loginTab==='signup'?'bg-white text-black rounded-full shadow':'text-white'}`}>إنشاء حساب</button>
                                 <button onClick={()=>setLoginTab('registered')} className={`px-6 py-1.5 text-sm font-bold transition-colors ${loginTab==='registered'?'bg-white text-black rounded-full shadow':'text-white'}`}>مسجل</button>
                                 <button onClick={()=>setLoginTab('member')} className={`px-6 py-1.5 text-sm font-bold transition-colors ${loginTab==='member'?'bg-white text-black rounded-full shadow':'text-white'}`}>عضو</button>
                                 <button onClick={()=>setLoginTab('guest')} className={`px-6 py-1.5 text-sm font-bold transition-colors ${loginTab==='guest'?'bg-white text-black rounded-full shadow':'text-white'}`}>زائر</button>
@@ -5901,7 +5924,7 @@
                             <div className="p-6 space-y-4">
                                 <div className="bg-white rounded-full flex items-center p-1 shadow-inner relative" dir="ltr">
                                     <div className="bg-yellow-200 rounded-full w-8 h-8 flex items-center justify-center ml-1"><User size={16} className="text-yellow-700"/></div>
-                                    <input type={loginTab==='owner'?'email':'text'} value={loginData.username} onChange={e=>setLoginData({...loginData, username: e.target.value})} className="flex-1 text-center outline-none text-lg font-bold text-gray-800 bg-transparent" placeholder={loginTab==='owner'?'البريد الإلكتروني للمالك':'اسم المستخدم'} dir={loginTab==='owner'?'ltr':'rtl'} autoComplete={loginTab==='owner'?'username':'off'}/>
+                                    <input type={['owner','account','signup'].includes(loginTab)?'email':'text'} value={loginData.username} onChange={e=>setLoginData({...loginData, username: e.target.value})} className="flex-1 text-center outline-none text-lg font-bold text-gray-800 bg-transparent" placeholder={loginTab==='owner'?'البريد الإلكتروني للمالك':(['account','signup'].includes(loginTab)?'البريد الإلكتروني':'اسم المستخدم')} dir={['owner','account','signup'].includes(loginTab)?'ltr':'rtl'} autoComplete={['owner','account','signup'].includes(loginTab)?'username':'off'}/>
                                     <div className="bg-[#48c4d3] rounded-full w-8 h-8 flex items-center justify-center mr-1 text-white shadow"><ChevronDown size={18}/></div>
                                 </div>
                                 {loginTab !== 'guest' && (
