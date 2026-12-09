@@ -164,7 +164,7 @@
         import ReactDOM from 'react-dom/client';
         import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip } from 'recharts';
         import { initializeApp } from "firebase/app";
-        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "firebase/auth";
+        import { getAuth, signInAnonymously, signInWithCustomToken, signInWithEmailAndPassword, onAuthStateChanged } from "firebase/auth";
         import { getFirestore, doc, setDoc, onSnapshot, updateDoc, deleteDoc, collection, getDoc, query, orderBy, limit, addDoc, limitToLast, writeBatch, getDocs, where } from "firebase/firestore";
         import {
             Home, Users, Settings, LogOut, Shield, Crown, CheckCircle, AlertCircle, Trash2, Edit3, Plus, Image as ImageIcon, Save, Activity, Flag, X, Headphones, Briefcase, ShieldCheck, Copy, BarChart3, Server, FolderPlus, Key, Palette, Star, Download, FileText, Send, Search, Zap, Radio, Globe, TerminalSquare, AlertTriangle, Eye, MessageSquare, MessageCircle, MicOff, Ban, UserMinus, Volume2, User, Clock, Mic, RefreshCw, Camera, Sparkles, Gamepad2, MapPin, Vote, Menu as MenuIcon, ChevronRight, ChevronLeft, Check, Filter, Timer, Video, VideoOff, Lock, Unlock, UserCog, MonitorOff, History, Loader2, Skull
@@ -724,12 +724,21 @@
                     const validSuperPass = cfg.supervisorPassword || '123';
 
                     if (loginType === 'SUPER_ADMIN') {
-                        if (uname === validUsername && upass === validPassword) {
+                        // المالك الوحيد: تحقق Firebase Email/Password ثم طابق UID الموثوق.
+                        try {
+                            const credential = await signInWithEmailAndPassword(auth, uname, upass);
+                            if (credential.user.uid !== 'HcIZNCaUM7S4daO6lJl92TptVg33') {
+                                await auth.signOut();
+                                showToast("هذا الحساب ليس حساب مالك التطبيق", "error");
+                                return;
+                            }
+                            setFirebaseUser(credential.user);
                             setLoggedRole('SUPER_ADMIN');
                             setIsLoggedIn(true);
-                            showToast("أهلاً بك مدير النظام 👑", "success");
-                        } else {
-                            showToast(`بيانات غير صحيحة (المستخدم: ${uname})`, "error");
+                            showToast("مرحباً بك مالك تطبيق وَتِين 👑", "success");
+                        } catch (authError) {
+                            console.error("Owner sign-in failed:", authError.code);
+                            showToast("تعذر دخول المالك: تحقق من البريد وكلمة المرور", "error");
                         }
                     } else {
                         if (!uname || !upass) {
