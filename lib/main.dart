@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'dart:convert';
+
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'firebase_options.dart';
 import 'package:flutter/services.dart';
@@ -108,6 +111,88 @@ class _ChatWebViewPageState extends State<ChatWebViewPage> {
     _setupWebView();
   }
 
+  Future<void> _handleFirebaseAuthMessage(String rawMessage) async {
+    Map<String, dynamic> payload;
+    try {
+      payload = jsonDecode(rawMessage) as Map<String, dynamic>;
+    } catch (_) {
+      return;
+    }
+
+    final requestId = payload['id']?.toString();
+    if (requestId == null || requestId.isEmpty) return;
+
+    Map<String, dynamic> response;
+    try {
+      final action = payload['action']?.toString() ?? '';
+      final email = payload['email']?.toString() ?? '';
+      final password = payload['password']?.toString() ?? '';
+      UserCredential? credential;
+
+      switch (action) {
+        case 'signIn':
+          credential = await FirebaseAuth.instance.signInWithEmailAndPassword(
+            email: email,
+            password: password,
+          );
+          break;
+        case 'signUp':
+          credential = await FirebaseAuth.instance.createUserWithEmailAndPassword(
+            email: email,
+            password: password,
+          );
+          break;
+        case 'customToken':
+          credential = await FirebaseAuth.instance.signInWithCustomToken(
+            payload['token']?.toString() ?? '',
+          );
+          break;
+        case 'signOut':
+          await FirebaseAuth.instance.signOut();
+          break;
+        default:
+          throw FirebaseAuthException(
+            code: 'invalid-action',
+            message: 'Unsupported authentication action',
+          );
+      }
+
+      response = {
+        'id': requestId,
+        'success': true,
+        'user': credential?.user == null
+            ? null
+            : {
+                'uid': credential!.user!.uid,
+                'email': credential.user!.email,
+              },
+      };
+    } on FirebaseAuthException catch (error) {
+      response = {
+        'id': requestId,
+        'success': false,
+        'code': 'auth/${error.code}',
+        'message': error.message ?? 'Firebase Authentication failed',
+      };
+    } catch (error) {
+      response = {
+        'id': requestId,
+        'success': false,
+        'code': 'auth/internal-error',
+        'message': error.toString(),
+      };
+    }
+
+    final resultJson = jsonEncode(response);
+    try {
+      await _controller.runJavaScript(
+        'window.__watinNativeAuthResult && window.__watinNativeAuthResult($resultJson);',
+      );
+    } catch (_) {
+      // Ignore a response if the WebView has already been closed.
+    }
+  }
+
   void _setupWebView() {
     _controller = WebViewController()
       // JavaScript ضروري للـ React
@@ -128,6 +213,13 @@ class _ChatWebViewPageState extends State<ChatWebViewPage> {
             return NavigationDecision.prevent;
           },
         ),
+      )
+      // تسجيل دخول Firebase يتم بمكتبة Android الأصلية ومفتاح Android الخاص بالتطبيق.
+      ..addJavaScriptChannel(
+        'NativeFirebaseAuth',
+        onMessageReceived: (JavaScriptMessage message) {
+          _handleFirebaseAuthMessage(message.message);
+        },
       )
       // ─── إعدادات Android المهمة ───────────────────────────────────────────
       ..loadFlutterAsset('assets/html/index.html');
