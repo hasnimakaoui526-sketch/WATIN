@@ -704,21 +704,8 @@
         }
     };
 
-    const DEFAULT_SECTIONS = [
-        { id: 'sec1', name: 'الغرف الذهبية', flag: '⭐', rooms: [{id: 'room101', name:'⭐☆الــــــاردنــــ اولا☆⭐', registeredUsername: 'الادارة', count: 0, memberPass:'123', registeredPass:'admin', allowBgChange: true, allowRoomImageChange: true, maxCapacity: 50}] },
-        { id: 'syria', name: 'سوريا', flag: '🇸🇾', rooms: [] },
-        { id: 'bahrain', name: 'البحرين', flag: '🇧🇭', rooms: [] },
-        { id: 'uae', name: 'الامارات العربية المتحدة', flag: '🇦🇪', rooms: [] },
-        { id: 'morocco', name: 'المغرب', flag: '🇲🇦', rooms: [] },
-        { id: 'qatar', name: 'قطر', flag: '🇶🇦', rooms: [] },
-        { id: 'palestine', name: 'فلسطين', flag: '🇵🇸', rooms: [] },
-        { id: 'kuwait', name: 'الكويت', flag: '🇰🇼', rooms: [] },
-        { id: 'yemen', name: 'اليمن', flag: '🇾🇪', rooms: [] },
-        { id: 'oman', name: 'عُمان', flag: '🇴🇲', rooms: [] },
-        { id: 'jordan', name: 'الاردن', flag: '🇯🇴', rooms: [] },
-        { id: 'ksa', name: 'السعودية', flag: '🇸🇦', rooms: [] },
-        { id: 'egypt', name: 'مصر', flag: '🇪🇬', rooms: [] }
-    ];
+    // لا ننشئ أقساماً أو غرفاً وهمية تلقائياً؛ يبدأ المالك بإنشاء أقسامه بنفسه.
+    const DEFAULT_SECTIONS = [];
 
     const TERMS_TEXT = `شروط استخدام برنامج وتين:\n1. يمنع منعاً باتاً التحدث بالكلام البذيء أو الشتم أو الإساءة لأي عضو.\n2. يمنع الخوض في النقاشات السياسية أو المذهبية أو الطائفية.\n3. يمنع الإساءة للذات الإلهية أو الأديان السماوية أو الرموز الدينية.\n4. يمنع نشر الإعلانات أو الروابط الخارجية داخل الغرف العامة.\n5. يمنع الدخول بأسماء غير لائقة أو أسماء وهمية لغرض الإزعاج.\n6. يمنع تكرار الدخول لرفع عدد المتواجدين (التفريك).\n7. الإدارة لها الحق في حظر أي مستخدم يخالف هذه القوانين دون سابق إنذار.`;
 
@@ -4908,11 +4895,62 @@
                 const allDocs = snap.docs.map(d => ({ docId: d.id, ...d.data() }));
 
                 if (allDocs.length === 0) {
-                    setSections(DEFAULT_SECTIONS);
-                    DEFAULT_SECTIONS.forEach(s => setDoc(getDocRef('sections', `sec_${s.id}`), {
-                        ...s, isSection: true, id: s.id, rooms: s.rooms || []
-                    }, { merge: true }).catch(e => console.error(e)));
+                    setSections([]);
                     return;
+                }
+
+                // حذف الأقسام الافتراضية الوهمية القديمة فقط، دون المساس بأي قسم أنشأه المالك.
+                const legacyDefaults = {
+                    sec1: 'الغرف الذهبية', syria: 'سوريا', bahrain: 'البحرين',
+                    uae: 'الامارات العربية المتحدة', morocco: 'المغرب', qatar: 'قطر',
+                    palestine: 'فلسطين', kuwait: 'الكويت', yemen: 'اليمن',
+                    oman: 'عُمان', jordan: 'الاردن', ksa: 'السعودية', egypt: 'مصر'
+                };
+                const staleDefaultDocs = allDocs.filter(d => {
+                    const legacyId = String(d.id || '');
+                    const legacyName = legacyDefaults[legacyId];
+                    if (!legacyName || d.name !== legacyName || d.isSection !== true) return false;
+                    const rooms = Array.isArray(d.rooms) ? d.rooms : [];
+                    if (legacyId === 'sec1') {
+                        return rooms.length === 0 || (rooms.length === 1 &&
+                            String(rooms[0].id) === 'room101' &&
+                            String(rooms[0].name || '').includes('الاردن'));
+                    }
+                    return rooms.length === 0;
+                });
+                if (staleDefaultDocs.length) {
+                    setSections(allDocs.filter(d => !staleDefaultDocs.some(stale => stale.docId === d.docId)));
+                    if (user?.role === 'SUPER_ADMIN') {
+                        staleDefaultDocs.forEach(d => deleteDoc(getDocRef('sections', d.docId))
+                            .catch(error => console.warn('تعذر حذف قسم افتراضي قديم:', d.docId, error)));
+                    }
+                    return;
+                }
+
+                // حذف مستند الغرفة التجريبية القديمة فقط إذا كان لا يزال يحمل بياناته الافتراضية.
+                if (user?.role === 'SUPER_ADMIN') {
+                    getDoc(getDocRef('rooms', 'room101')).then(roomSnap => {
+                        if (roomSnap.exists()) {
+                            const legacyRoom = roomSnap.data();
+                            if (legacyRoom._isRoomDoc === true &&
+                                String(legacyRoom.name || '').includes('الغرفة الرئيسية') &&
+                                String(legacyRoom.sectionId || '') === 'sec1') {
+                                deleteDoc(getDocRef('rooms', 'room101')).catch(() => {});
+                            }
+                        }
+                    }).catch(() => {});
+                    getDoc(getDocRef('rooms', 'sec_sec1')).then(sectionSnap => {
+                        if (sectionSnap.exists()) {
+                            const legacySection = sectionSnap.data();
+                            const legacyRooms = Array.isArray(legacySection.rooms) ? legacySection.rooms : [];
+                            if (legacySection.isSection === true &&
+                                legacySection.name === 'القسم العام' &&
+                                legacyRooms.length === 1 &&
+                                String(legacyRooms[0].id) === 'room101') {
+                                deleteDoc(getDocRef('rooms', 'sec_sec1')).catch(() => {});
+                            }
+                        }
+                    }).catch(() => {});
                 }
 
                 // الغرف المستقلة (docs عندها sectionId — البنية القديمة)
@@ -4940,11 +4978,11 @@
                     setSections([{ id: 'default', docId: 'default', name: 'القسم العام', flag: '👑', rooms: standaloneRoomDocs }]);
                 } else {
                     // لا يوجد شيء مفيد — استخدم الافتراضيات
-                    setSections(DEFAULT_SECTIONS);
+                    setSections([]);
                 }
             }, (error) => {
                 console.error("Firebase fetch error:", error);
-                setSections(DEFAULT_SECTIONS);
+                setSections([]);
             });
 
             const alertRef = getDocRef('sys_config', 'global_announcement');
