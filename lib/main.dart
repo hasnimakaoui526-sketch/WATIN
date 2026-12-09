@@ -127,35 +127,28 @@ class _ChatWebViewPageState extends State<ChatWebViewPage> {
       final action = payload['action']?.toString() ?? '';
       final email = payload['email']?.toString() ?? '';
       final password = payload['password']?.toString() ?? '';
-      User? user;
+      UserCredential? credential;
 
       switch (action) {
         case 'signIn':
-          user = (await FirebaseAuth.instance.signInWithEmailAndPassword(
+          credential = await FirebaseAuth.instance.signInWithEmailAndPassword(
             email: email,
             password: password,
-          )).user;
+          );
           break;
         case 'signUp':
-          user = (await FirebaseAuth.instance.createUserWithEmailAndPassword(
+          credential = await FirebaseAuth.instance.createUserWithEmailAndPassword(
             email: email,
             password: password,
-          )).user;
+          );
           break;
         case 'customToken':
-          user = (await FirebaseAuth.instance.signInWithCustomToken(
+          credential = await FirebaseAuth.instance.signInWithCustomToken(
             payload['token']?.toString() ?? '',
-          )).user;
-          break;
-        case 'signInAnonymously':
-          user = (await FirebaseAuth.instance.signInAnonymously()).user;
-          break;
-        case 'getCurrentUser':
-          user = FirebaseAuth.instance.currentUser;
+          );
           break;
         case 'signOut':
           await FirebaseAuth.instance.signOut();
-          user = null;
           break;
         default:
           throw FirebaseAuthException(
@@ -167,11 +160,11 @@ class _ChatWebViewPageState extends State<ChatWebViewPage> {
       response = {
         'id': requestId,
         'success': true,
-        'user': user == null
+        'user': credential?.user == null
             ? null
             : {
-                'uid': user.uid,
-                'email': user.email,
+                'uid': credential!.user!.uid,
+                'email': credential.user!.email,
               },
       };
     } on FirebaseAuthException catch (error) {
