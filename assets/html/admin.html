@@ -164,6 +164,7 @@
         import ReactDOM from 'react-dom/client';
         import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip } from 'recharts';
         import { initializeApp } from "firebase/app";
+        import { getAuth, signInAnonymously, signInWithCustomToken, signInWithEmailAndPassword, onAuthStateChanged } from "firebase/auth";
 
         import { getFirestore, doc, setDoc, onSnapshot, updateDoc, deleteDoc, collection, getDoc, query, orderBy, limit, addDoc, limitToLast, writeBatch, getDocs, where } from "firebase/firestore";
         import {
@@ -186,57 +187,12 @@
     appId: "1:515051218174:web:5f444a381ef24f2a5031af"
 };
 
-        // Firestore uses the WATIN Web app configuration. Authentication itself is
-        // delegated to the Android Firebase SDK through the NativeFirebaseAuth channel.
+        // استخدم إعدادات تطبيق WATIN Web المسجلة في Firebase حصراً.
+        // لا نسمح بإعداد __firebase_config خارجي بتبديل مشروع المصادقة.
         const firebaseConfig = fallbackConfig;
         const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
         const db = getFirestore(app);
-
-        let nativeAuthRequestCounter = 0;
-        const nativeAuthPendingRequests = new Map();
-
-        window.__watinNativeAuthResult = (result) => {
-            const pending = nativeAuthPendingRequests.get(result?.id);
-            if (!pending) return;
-            clearTimeout(pending.timer);
-            nativeAuthPendingRequests.delete(result.id);
-            if (result.success) {
-                pending.resolve({ user: result.user || null });
-            } else {
-                const error = new Error(result.message || 'تعذر إكمال تسجيل الدخول');
-                error.code = result.code || 'auth/internal-error';
-                pending.reject(error);
-            }
-        };
-
-        const nativeFirebaseAuth = (action, email = '', password = '', token = '') =>
-            new Promise((resolve, reject) => {
-                const channel = window.NativeFirebaseAuth;
-                if (!channel || typeof channel.postMessage !== 'function') {
-                    const error = new Error('جسر المصادقة الأصلي غير متاح. افتح لوحة المالك من داخل تطبيق وَتِين.');
-                    error.code = 'auth/native-bridge-unavailable';
-                    reject(error);
-                    return;
-                }
-
-                const id = 'watin-admin-auth-' + Date.now() + '-' + (++nativeAuthRequestCounter);
-                const timer = setTimeout(() => {
-                    if (!nativeAuthPendingRequests.has(id)) return;
-                    nativeAuthPendingRequests.delete(id);
-                    const error = new Error('انتهت مهلة الاتصال بمصادقة Firebase على Android');
-                    error.code = 'auth/native-bridge-timeout';
-                    reject(error);
-                }, 25000);
-
-                nativeAuthPendingRequests.set(id, { resolve, reject, timer });
-                try {
-                    channel.postMessage(JSON.stringify({ id, action, email, password, token }));
-                } catch (error) {
-                    clearTimeout(timer);
-                    nativeAuthPendingRequests.delete(id);
-                    reject(error);
-                }
-            });
 
         const DEFAULT_SECTIONS = [{ id: 'sec1', name: 'القسم العام', flag: '👑', rooms: [{ id: 'room101', name: 'الغرفة الرئيسية', registeredUsername: 'الادارة', count: 0, memberPass: '123', registeredPass: 'admin', allowBgChange: true, allowRoomImageChange: true, maxCapacity: 50, maxMasters: 15, maxAdmins: 15, maxMembers: 15, status: 'open' }] }];
         const IMGBB_API_KEY = "6df3de5bcbbbcff8ecba54cf17772fb2";
@@ -501,10 +457,53 @@
             };
 
             useEffect(() => {
-                // لا تنشئ جلسة Web مجهولة عند فتح لوحة المالك.
-                // الدخول الفعلي للمالك يتم من خلال FirebaseAuth الأصلي في Android.
-                const readyTimer = setTimeout(() => setIsReady(true), 250);
-                return () => clearTimeout(readyTimer);
+                let isResolved = false;
+                const fallbackTimer = setTimeout(() => {
+                    if (!isResolved) {
+                        isResolved = true;
+                        setIsReady(true);
+                    }
+                }, 2500);
+
+                const initAuth = async () => {
+                    try {
+                        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                            try {
+                                await signInWithCustomToken(auth, __initial_auth_token);
+                            } catch (error) {
+                                console.warn("Initial custom token sign-in failed:", error?.code);
+                                await signInAnonymously(auth).catch(() => { });
+                            }
+                        } else if (!auth.currentUser) {
+                            await signInAnonymously(auth).catch((error) => {
+                                console.warn("Anonymous auth unavailable:", error?.code);
+                            });
+                        }
+                    } catch (error) {
+                        console.warn("Firebase initialization auth failed:", error?.code || error?.message);
+                    } finally {
+                        if (!isResolved) {
+                            isResolved = true;
+                            clearTimeout(fallbackTimer);
+                            setIsReady(true);
+                        }
+                    }
+                };
+
+                initAuth();
+                const unsubscribe = onAuthStateChanged(auth, (user) => {
+                    setFirebaseUser(user);
+                    if (!isResolved) {
+                        isResolved = true;
+                        clearTimeout(fallbackTimer);
+                        setIsReady(true);
+                    }
+                });
+
+                return () => {
+                    clearTimeout(fallbackTimer);
+                    unsubscribe();
+                };
             }, []);
 
             // --- 🚀 جلب البيانات - تطبيق مستقل بالكامل 🚀 ---
@@ -734,11 +733,11 @@
                     if (loginType === 'SUPER_ADMIN') {
                         // المالك الوحيد: تحقق Firebase Email/Password ثم طابق UID الموثوق.
                         try {
-                            // لا نستخدم Firebase Web Auth هنا: جسر Android يضمن استعمال
-                            // إعدادات تطبيق WATIN الأصلية نفسها الموجودة في google-services.json.
-                            const credential = await nativeFirebaseAuth('signIn', uname, ownerPassword);
-                            if (credential.user?.uid !== 'HcIZNCaUM7S4daO6lJl92TptVg33') {
-                                await nativeFirebaseAuth('signOut').catch(() => { });
+                            // جلسة Web Authentication هذه هي نفسها التي تستخدمها Firestore
+                            // للتحقق من UID المالك في قواعد الأمان.
+                            const credential = await signInWithEmailAndPassword(auth, uname, ownerPassword);
+                            if (credential.user.uid !== 'HcIZNCaUM7S4daO6lJl92TptVg33') {
+                                await auth.signOut();
                                 showToast("تم التحقق من الحساب لكنه ليس حساب مالك التطبيق", "error");
                                 return;
                             }
@@ -747,20 +746,20 @@
                             setIsLoggedIn(true);
                             showToast("مرحباً بك مالك تطبيق وَتِين 👑", "success");
                         } catch (authError) {
-                            console.error("Owner native sign-in failed:", authError?.code, authError?.message);
+                            console.error("Owner Web sign-in failed:", authError?.code, authError?.message, "Firebase project:", firebaseConfig.projectId);
                             const errorCode = authError?.code || "auth/unknown";
                             const messages = {
-                                'auth/invalid-credential': 'البريد أو كلمة المرور غير صحيحة',
+                                'auth/invalid-credential': 'بيانات البريد أو كلمة المرور غير صحيحة (auth/invalid-credential)',
                                 'auth/wrong-password': 'كلمة المرور غير صحيحة',
                                 'auth/user-not-found': 'لا يوجد حساب بهذا البريد',
                                 'auth/user-disabled': 'حساب المالك معطّل في Firebase',
                                 'auth/too-many-requests': 'محاولات كثيرة؛ انتظر قليلاً ثم أعد المحاولة',
                                 'auth/network-request-failed': 'تعذر الاتصال بـ Firebase؛ تحقق من الإنترنت',
                                 'auth/operation-not-allowed': 'تسجيل البريد وكلمة المرور غير مفعّل في Firebase',
-                                'auth/native-bridge-unavailable': 'افتح لوحة الإدارة من داخل تطبيق WATIN المحدّث',
-                                'auth/native-bridge-timeout': 'انتهت مهلة الاتصال بخدمة تسجيل الدخول'
+                                'auth/api-key-not-valid': 'مفتاح Web API لا يقبله Firebase',
+                                'auth/unauthorized-domain': 'نطاق صفحة الإدارة غير مسموح به في Firebase Authentication'
                             };
-                            showToast((messages[errorCode] || ('فشل دخول المالك: ' + errorCode)), "error");
+                            showToast((messages[errorCode] || ('فشل دخول المالك: ' + errorCode)) + ' — ' + firebaseConfig.projectId, "error");
                         }
                     } else {
                         if (!uname || !upass) {
