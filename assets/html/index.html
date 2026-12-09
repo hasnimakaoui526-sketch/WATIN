@@ -203,7 +203,7 @@
         appId: "1:515051218174:web:5f444a381ef24f2a5031af"
     };
 
-    const firebaseConfig = (typeof __firebase_config !== 'undefined' && __firebase_config) ? JSON.parse(__firebase_config) : fallbackConfig;
+    const firebaseConfig = fallbackConfig;
     const app = initializeApp(firebaseConfig);
     const auth = getAuth(app);
     const db = getFirestore(app);
