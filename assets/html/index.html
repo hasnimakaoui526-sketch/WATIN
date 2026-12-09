@@ -256,7 +256,7 @@
     const nativeFirestoreRef = (kind, parts) => ({
         __watinNativeFirestoreRef: true,
         kind,
-        path: parts.map(part => String(part).replace(/^\\/+|\\/+$/g, '')).filter(Boolean).join('/')
+        path: parts.map(part => String(part)).filter(Boolean).join('/')
     });
     const nativeFirestoreRequest = (action, extra = {}) => new Promise((resolve, reject) => {
         const channel = window.NativeFirebaseStore;
@@ -4252,8 +4252,8 @@
                             const isOwnMessage = msg.senderId === currentUser.id || msg.senderId === currentUser.authUid || senderUserId === currentUser.id;
                             const senderData = allRoomUsers.find(u => u.id === senderUserId) || {};
                             // 👈 هنا تم تطبيق التعديلات من البوتيك
-                            const finalNameColor = senderData.customNameColor || (roomState.nameColors && roomState.nameColors[msg.senderId]) || '#000000';
-                            const finalBgColor = senderData.customBgColor || (roomState.userBgs && roomState.userBgs[msg.senderId]) || 'transparent';
+                            const finalNameColor = senderData.customNameColor || (roomState.nameColors && roomState.nameColors[senderUserId]) || '#000000';
+                            const finalBgColor = senderData.customBgColor || (roomState.userBgs && roomState.userBgs[senderUserId]) || 'transparent';
                             const finalTextColor = senderData.customTextColor || ''; // 👈 إضافة متغير لون النص
                             const customFrameClass = senderData.customFrame || '';
                             const customAnimClass = senderData.customAnimation || '';
