@@ -182,7 +182,7 @@
     import ReactDOM from 'react-dom/client';
     import { initializeApp } from "firebase/app";
 
-    import { getFirestore, doc, setDoc, onSnapshot, updateDoc, deleteDoc, addDoc, collection, query, getDoc, getDocs, writeBatch } from "firebase/firestore";
+    import { getFirestore as webGetFirestore, doc as webDoc, setDoc as webSetDoc, onSnapshot as webOnSnapshot, updateDoc as webUpdateDoc, deleteDoc as webDeleteDoc, addDoc as webAddDoc, collection as webCollection, query as webQuery, getDoc as webGetDoc, getDocs as webGetDocs, writeBatch as webWriteBatch } from "firebase/firestore";
     import {
         Home, Heart, Search, MoreHorizontal, User, MessageCircle, Star,
         Settings, ArrowLeft, ArrowRight, Mic, Send, Menu, Users, X, Shield, Crown,
@@ -205,7 +205,8 @@
 
     const firebaseConfig = fallbackConfig;
     const app = initializeApp(firebaseConfig);
-    const db = getFirestore(app);
+    // يتم اختيار الجسر الأصلي إذا كانت الصفحة تعمل داخل تطبيق Android.
+    const db = window.NativeFirebaseStore?.postMessage ? { __watinNativeFirestore: true } : webGetFirestore(app);
 
     // تسجيل الدخول وإنشاء الحساب عبر Firebase Android الأصلي لتجنب رفض مفتاح Web API داخل WebView.
     let nativeAuthRequestCounter = 0;
@@ -235,6 +236,207 @@
         const id = 'watin-auth-' + Date.now() + '-' + (++nativeAuthRequestCounter);
         nativeAuthPendingRequests.set(id, { resolve, reject });
         channel.postMessage(JSON.stringify({ id, action, email, password, token }));
+    });
+
+
+    // Firestore يعمل عبر Firebase Android الأصلي داخل WebView حتى لا يعتمد على مفتاح Web API.
+    const nativeFirestoreAvailable = !!(window.NativeFirebaseStore && typeof window.NativeFirebaseStore.postMessage === 'function');
+    const db = nativeFirestoreAvailable ? { __watinNativeFirestore: true } : webGetFirestore(app);
+    let nativeFirestoreRequestCounter = 0;
+    let nativeFirestoreListenerCounter = 0;
+    const nativeFirestorePending = new Map();
+    const nativeFirestoreListeners = new Map();
+
+    const nativeFirestoreError = (result) => {
+        const error = new Error(result?.message || 'تعذر الاتصال بقاعدة البيانات');
+        error.code = result?.code || 'firestore/native-error';
+        return error;
+    };
+    const isNativeFirestoreRef = (ref) => !!ref?.__watinNativeFirestoreRef;
+    const nativeFirestoreRef = (kind, parts) => ({
+        __watinNativeFirestoreRef: true,
+        kind,
+        path: parts.map(part => String(part).replace(/^\\/+|\\/+$/g, '')).filter(Boolean).join('/')
+    });
+    const nativeFirestoreRequest = (action, extra = {}) => new Promise((resolve, reject) => {
+        const channel = window.NativeFirebaseStore;
+        if (!channel || typeof channel.postMessage !== 'function') {
+            reject(nativeFirestoreError({ message: 'قناة قاعدة البيانات غير متاحة في التطبيق', code: 'firestore/native-bridge-unavailable' }));
+            return;
+        }
+        const id = 'watin-firestore-' + Date.now() + '-' + (++nativeFirestoreRequestCounter);
+        nativeFirestorePending.set(id, { resolve, reject });
+        try {
+            channel.postMessage(JSON.stringify({ ...extra, id, action }));
+        } catch (error) {
+            nativeFirestorePending.delete(id);
+            reject(error);
+        }
+    });
+    const nativeDocumentSnapshot = (raw = {}) => ({
+        id: raw.id || '',
+        exists: () => raw.exists === true,
+        data: () => raw.data || {},
+        ref: { id: raw.id || '', path: raw.path || '' }
+    });
+    const nativeQuerySnapshot = (raw = {}) => {
+        const docs = (raw.docs || []).map(nativeDocumentSnapshot);
+        return {
+            docs,
+            size: raw.size ?? docs.length,
+            empty: docs.length === 0,
+            forEach: callback => docs.forEach(callback)
+        };
+    };
+    window.__watinNativeFirestoreResult = (result) => {
+        if (result?.event === true) {
+            const listener = nativeFirestoreListeners.get(result.id);
+            if (!listener) return;
+            if (result.success !== true) {
+                const error = nativeFirestoreError(result);
+                if (listener.error) listener.error(error);
+                else console.error('WATIN Firestore listener:', error);
+                return;
+            }
+            listener.next(result.kind === 'document'
+                ? nativeDocumentSnapshot(result.snapshot)
+                : nativeQuerySnapshot(result.snapshot));
+            return;
+        }
+        const pending = nativeFirestorePending.get(result?.id);
+        if (!pending) return;
+        nativeFirestorePending.delete(result.id);
+        if (result.success === true) pending.resolve(result);
+        else pending.reject(nativeFirestoreError(result));
+    };
+
+    function collection(database, ...segments) {
+        return database?.__watinNativeFirestore
+            ? nativeFirestoreRef('collection', segments)
+            : webCollection(database, ...segments);
+    }
+    function doc(database, ...segments) {
+        return database?.__watinNativeFirestore
+            ? nativeFirestoreRef('document', segments)
+            : webDoc(database, ...segments);
+    }
+    function query(ref, ...constraints) {
+        return isNativeFirestoreRef(ref) ? { ...ref } : webQuery(ref, ...constraints);
+    }
+    function getDoc(ref) {
+        return isNativeFirestoreRef(ref)
+            ? nativeFirestoreRequest('getDoc', { path: ref.path }).then(result => nativeDocumentSnapshot(result.document))
+            : webGetDoc(ref);
+    }
+    function getDocs(ref) {
+        return isNativeFirestoreRef(ref)
+            ? nativeFirestoreRequest('getDocs', { path: ref.path }).then(result => nativeQuerySnapshot(result.snapshot))
+            : webGetDocs(ref);
+    }
+    function setDoc(ref, data, options = {}) {
+        return isNativeFirestoreRef(ref)
+            ? nativeFirestoreRequest('setDoc', { path: ref.path, data, merge: options?.merge === true })
+            : webSetDoc(ref, data, options);
+    }
+    function updateDoc(ref, data) {
+        return isNativeFirestoreRef(ref)
+            ? nativeFirestoreRequest('updateDoc', { path: ref.path, data })
+            : webUpdateDoc(ref, data);
+    }
+    function deleteDoc(ref) {
+        return isNativeFirestoreRef(ref)
+            ? nativeFirestoreRequest('deleteDoc', { path: ref.path })
+            : webDeleteDoc(ref);
+    }
+    function addDoc(ref, data) {
+        if (!isNativeFirestoreRef(ref)) return webAddDoc(ref, data);
+        return nativeFirestoreRequest('addDoc', { path: ref.path, data }).then(result => ({
+            id: result.reference?.id || '',
+            path: result.reference?.path || ''
+        }));
+    }
+    function onSnapshot(ref, next, error) {
+        if (!isNativeFirestoreRef(ref)) return webOnSnapshot(ref, next, error);
+        const subscriptionId = 'watin-listener-' + Date.now() + '-' + (++nativeFirestoreListenerCounter);
+        nativeFirestoreListeners.set(subscriptionId, {
+            next: typeof next === 'function' ? next : () => {},
+            error: typeof error === 'function' ? error : null
+        });
+        nativeFirestoreRequest('subscribe', {
+            path: ref.path,
+            kind: ref.kind,
+            subscriptionId
+        }).catch(err => {
+            const listener = nativeFirestoreListeners.get(subscriptionId);
+            if (listener?.error) listener.error(err);
+            else console.error('WATIN Firestore subscribe:', err);
+        });
+        return () => {
+            nativeFirestoreListeners.delete(subscriptionId);
+            nativeFirestoreRequest('unsubscribe', { subscriptionId }).catch(() => {});
+        };
+    }
+    function writeBatch(database) {
+        if (!database?.__watinNativeFirestore) return webWriteBatch(database);
+        const operations = [];
+        const batch = {
+            set(ref, data, options = {}) {
+                operations.push({ type: 'set', path: ref.path, data, merge: options?.merge === true });
+                return batch;
+            },
+            update(ref, data) {
+                operations.push({ type: 'update', path: ref.path, data });
+                return batch;
+            },
+            delete(ref) {
+                operations.push({ type: 'delete', path: ref.path });
+                return batch;
+            },
+            commit() {
+                return nativeFirestoreRequest('batch', { operations });
+            }
+        };
+        return batch;
+    }
+
+    let nativeAuthSessionUid = null;
+    const ensureNativeAuthSession = async () => {
+        const current = await nativeFirebaseAuth('getCurrentUser');
+        if (current.user?.uid) {
+            nativeAuthSessionUid = current.user.uid;
+            return nativeAuthSessionUid;
+        }
+        const anonymous = await nativeFirebaseAuth('signInAnonymously');
+        if (!anonymous.user?.uid) throw new Error('لم يتم إنشاء جلسة مستخدم في Firebase');
+        nativeAuthSessionUid = anonymous.user.uid;
+        return nativeAuthSessionUid;
+    };
+
+    let nativeImageRequestCounter = 0;
+    const nativeImagePending = new Map();
+    window.__watinNativeImageResult = (result) => {
+        const pending = nativeImagePending.get(result?.id);
+        if (!pending) return;
+        nativeImagePending.delete(result.id);
+        if (result.cancelled) {
+            pending.resolve(null);
+        } else if (result.success && result.base64) {
+            pending.resolve(result);
+        } else {
+            const error = new Error(result.message || 'تعذر اختيار الصورة');
+            pending.reject(error);
+        }
+    };
+    const pickNativeImage = () => new Promise((resolve, reject) => {
+        const channel = window.NativeImagePicker;
+        if (!channel || typeof channel.postMessage !== 'function') {
+            reject(new Error('معرض الصور غير متاح في هذا الإصدار'));
+            return;
+        }
+        const id = 'watin-image-' + Date.now() + '-' + (++nativeImageRequestCounter);
+        nativeImagePending.set(id, { resolve, reject });
+        try { channel.postMessage(JSON.stringify({ id })); }
+        catch (error) { nativeImagePending.delete(id); reject(error); }
     });
 
     // مسارات مباشرة لقاعدة بيانات WATIN
@@ -757,7 +959,7 @@
             const newVal = !acceptsInvites;
             setAcceptsInvites(newVal);
             try {
-                await setDoc(getDocRef('room_members', currentUser.id), { acceptsGameInvites: newVal }, { merge: true });
+                await setDoc(getDocRef('room_members', currentUser.authUid || currentUser.id), { acceptsGameInvites: newVal }, { merge: true });
                 if (currentUser.role === 'Registered' || ['SUPER_ADMIN', 'Sales', 'Master', 'Admin', 'Super Admin', 'Root'].includes(currentUser.role) || currentUser.isVip) {
                     await setDoc(getDocRef('saved_members', currentUser.id), { acceptsGameInvites: newVal }, { merge: true });
                 }
@@ -1942,7 +2144,7 @@
 
         const updateMyStatus = async (statusId) => {
             try {
-                await setDoc(getDocRef('room_members', currentUser.id), { status: statusId }, { merge: true });
+                await setDoc(getDocRef('room_members', currentUser.authUid || currentUser.id), { status: statusId }, { merge: true });
                 if (currentUser.role === 'Registered' || ['SUPER_ADMIN', 'Sales', 'Master', 'Admin'].includes(currentUser.role) || currentUser.isVip || currentUser.personalPassword) {
                     await setDoc(getDocRef('saved_members', currentUser.id), { status: statusId }, { merge: true });
                 }
@@ -2098,7 +2300,7 @@
                 if (currentUser.role === 'Registered' || currentUser.role === 'SUPER_ADMIN' || currentUser.role === 'Sales' || currentUser.isVip) {
                     await setDoc(getDocRef('saved_members', currentUser.id), { [key]: value }, { merge: true });
                 }
-                await setDoc(getDocRef('room_members', currentUser.id), { [key]: value }, { merge: true });
+                await setDoc(getDocRef('room_members', currentUser.authUid || currentUser.id), { [key]: value }, { merge: true });
                 setViewProfileUser(prev => ({...prev, [key]: value}));
                 if(onUpdateUser) onUpdateUser({...currentUser, [key]: value});
                 showToast("تم الحفظ بنجاح", "success");
@@ -2113,7 +2315,7 @@
                 if (currentUser.role === 'Registered' || currentUser.role === 'SUPER_ADMIN' || currentUser.role === 'Sales' || currentUser.isVip) {
                     await setDoc(getDocRef('saved_members', currentUser.id), { gallery: newGallery }, { merge: true });
                 }
-                await setDoc(getDocRef('room_members', currentUser.id), { gallery: newGallery }, { merge: true });
+                await setDoc(getDocRef('room_members', currentUser.authUid || currentUser.id), { gallery: newGallery }, { merge: true });
                 setViewProfileUser(prev => ({...prev, gallery: newGallery}));
                 showToast("تم حذف الصورة", "success");
             } catch(e) { showToast("حدث خطأ", "error"); }
@@ -2139,7 +2341,7 @@
 
         useEffect(() => {
             if (currentUser && room.id) {
-                const memberRef = getDocRef('room_members', currentUser.id);
+                const memberRef = getDocRef('room_members', currentUser.authUid || currentUser.id);
                 setDoc(memberRef, { privacy: settings.privacy || 'all' }, { merge: true }).catch(e => console.log(e));
             }
         }, [settings.privacy, currentUser, room.id]);
@@ -2677,7 +2879,7 @@
         // --- 1. نظام التواجد (الدخول والخروج) مفصول عن التحديثات لتجنب الاختفاء ---
         useEffect(() => {
             if (!currentUser || isGhostMode) return;
-            const memberRef = getDocRef('room_members', currentUser.id);
+            const memberRef = getDocRef('room_members', currentUser.authUid || currentUser.id);
 
             setDoc(memberRef, { ...currentUser, deviceId: localDeviceId, roomId: room.id, joinedAt: Date.now(), privacy: settings.privacy || 'all' }, { merge: true });
 
@@ -2713,7 +2915,7 @@
         // --- 2. تحديث بيانات العضو المستمر (بدون حذفه من الغرفة) ---
         useEffect(() => {
             if (!currentUser || isGhostMode) return;
-            const memberRef = getDocRef('room_members', currentUser.id);
+            const memberRef = getDocRef('room_members', currentUser.authUid || currentUser.id);
             setDoc(memberRef, { ...currentUser, privacy: settings.privacy || 'all' }, { merge: true });
         }, [currentUser, settings.privacy, isGhostMode]);
 
@@ -2730,7 +2932,7 @@
                         await setDoc(stateRef, { activeMic: null }, { merge: true });
                     }
                 }
-                await deleteDoc(getDocRef('room_members', currentUser.id)).catch(e => console.log(e));
+                await deleteDoc(getDocRef('room_members', currentUser.authUid || currentUser.id)).catch(e => console.log(e));
             }
             onExit();
         };
@@ -2742,7 +2944,7 @@
             const peer = new Peer(sanitizedId, peerConfig);
             peer.on('open', (id) => {
                 setMyPeerId(id); setMyPeer(peer);
-                if(currentUser.id) setDoc(getDocRef('room_members', currentUser.id), { peerId: id }, { merge: true }).catch(e => console.log(e));
+                if(currentUser.id) setDoc(getDocRef('room_members', currentUser.authUid || currentUser.id), { peerId: id }, { merge: true }).catch(e => console.log(e));
             });
             peer.on('call', (call) => {
                 call.answer();
@@ -2855,10 +3057,38 @@
                 setDoc(getDocRef('saved_members', currentUser.id), { xp: newXp, points: (currentUser.points || 0) + 10 }, { merge: true });
                 if (onUpdateUser) onUpdateUser({ ...currentUser, xp: newXp });
             }
-            const newMsg = { text: type==='text' ? finalContent : '', image: type==='image' ? finalContent : '', type, sender: currentUser.name, senderId: currentUser.id, avatar: currentUser.avatar, role: currentUser.role, time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), timeFull: Date.now(), replyTo: replyToMsg ? { id: replyToMsg.id, sender: replyToMsg.sender, text: replyToMsg.text } : null, font: { size: settings.fontSize || 16, bold: settings.fontBold || false, italic: settings.fontItalic || false, color: settings.fontColor || '#000000' } };
-            await addDoc(getColRef(`messages_${room.id}`), newMsg);
-            setInputText(''); setShowEmojiPicker(false); setShowAttachMenu(false); setReplyToMsg(null);
-            lastMsgTimeRef.current = Date.now();
+            const newMsg = { text: type==='text' ? finalContent : '', image: type==='image' ? finalContent : '', type, sender: currentUser.name, senderId: currentUser.authUid || currentUser.id, userId: currentUser.id, avatar: currentUser.avatar, role: currentUser.role, time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), timeFull: Date.now(), replyTo: replyToMsg ? { id: replyToMsg.id, sender: replyToMsg.sender, text: replyToMsg.text } : null, font: { size: settings.fontSize || 16, bold: settings.fontBold || false, italic: settings.fontItalic || false, color: settings.fontColor || '#000000' } };
+            try {
+                await addDoc(getColRef(`messages_${room.id}`), newMsg);
+                setInputText(''); setShowEmojiPicker(false); setShowAttachMenu(false); setReplyToMsg(null);
+                lastMsgTimeRef.current = Date.now();
+                return true;
+            } catch (error) {
+                console.error('Room message send failed:', error);
+                showToast('تعذر إرسال الرسالة. تحقق من اتصال Firebase والصلاحيات.', 'error');
+                return false;
+            }
+        };
+
+        const handleNativeImagePick = async () => {
+            if (isChatRestricted()) return;
+            try {
+                showToast('جاري فتح معرض الصور...', 'info');
+                const picked = await pickNativeImage();
+                if (!picked?.base64) { setShowAttachMenu(false); return; }
+                const imageData = `data:${picked.mimeType || 'image/jpeg'};base64,${picked.base64}`;
+                if (imageData.length > 900000) {
+                    showToast('حجم الصورة ما زال كبيراً. اختر صورة أصغر.', 'error');
+                    return;
+                }
+                const sent = await handleSendMessageContent(imageData, 'image');
+                if (sent === true) showToast('تم إرسال الصورة بنجاح', 'success');
+            } catch (error) {
+                console.error('Native image sending failed:', error);
+                showToast('تعذر إرسال الصورة. حاول مرة أخرى.', 'error');
+            } finally {
+                setShowAttachMenu(false);
+            }
         };
 
         const liveProfileUser = viewProfileUser ? (allRoomUsers.find(u => u.id === viewProfileUser.id) || viewProfileUser) : null;
@@ -3742,7 +3972,7 @@
                             const newState = !isLocallyMuted;
                             setIsLocallyMuted(newState);
                             if (remoteVideoRef.current) remoteVideoRef.current.muted = newState;
-                            setDoc(getDocRef('room_members', currentUser.id), { isDeafened: newState }, { merge: true }).catch(e=>console.log(e));
+                            setDoc(getDocRef('room_members', currentUser.authUid || currentUser.id), { isDeafened: newState }, { merge: true }).catch(e=>console.log(e));
                         }} className="p-1 btn-press">
                             {isLocallyMuted ? <VolumeX size={28} className="text-red-500 drop-shadow" /> : <Volume2 size={28} className="text-[#3b82f6] fill-[#93c5fd] drop-shadow" />}
                         </button>
@@ -4018,7 +4248,9 @@
                                 );
                             }
 
-                            const senderData = allRoomUsers.find(u => u.id === msg.senderId) || {};
+                            const senderUserId = msg.userId || msg.senderId;
+                            const isOwnMessage = msg.senderId === currentUser.id || msg.senderId === currentUser.authUid || senderUserId === currentUser.id;
+                            const senderData = allRoomUsers.find(u => u.id === senderUserId) || {};
                             // 👈 هنا تم تطبيق التعديلات من البوتيك
                             const finalNameColor = senderData.customNameColor || (roomState.nameColors && roomState.nameColors[msg.senderId]) || '#000000';
                             const finalBgColor = senderData.customBgColor || (roomState.userBgs && roomState.userBgs[msg.senderId]) || 'transparent';
@@ -4034,27 +4266,27 @@
                             }) : '';
 
                             return (
-                            <div key={msg.id} className={`flex flex-col msg-slide-up ${msg.type==='system'?'items-center':(msg.senderId===currentUser.id?'items-end':'items-start')}`}>
+                            <div key={msg.id} className={`flex flex-col msg-slide-up ${msg.type==='system'?'items-center':(isOwnMessage?'items-end':'items-start')}`}>
                                 {msg.type==='system' ? <span className="bg-gray-200 text-gray-800 px-3 py-1 rounded text-xs font-bold border border-gray-300 text-center whitespace-pre-wrap my-1">{msg.text}</span> :
                                  msg.type==='poll' ? <PollMessage msg={msg} currentUser={currentUser} onVote={handleVote} /> :
                                  msg.type==='game' ? <GameMessage msg={msg} /> : (
-                                    <div className={`flex gap-2 max-w-[85%] mb-2 ${msg.senderId===currentUser.id?'flex-row-reverse':''}`}>
+                                    <div className={`flex gap-2 max-w-[85%] mb-2 ${isOwnMessage?'flex-row-reverse':''}`}>
                                         <div className={`w-8 h-8 rounded-full bg-white overflow-hidden flex-shrink-0 shadow-sm ${customFrameClass ? customFrameClass : (isPremiumSender ? 'premium-avatar-ring' : 'border border-gray-400')}`}>
                                             <img src={senderData.avatar || msg.avatar} className="w-full h-full object-cover" alt="user"/>
                                         </div>
                                         <div className="flex flex-col gap-0.5">
                                             {msg.replyTo && (
-                                                <div className={`text-[10px] bg-gray-100 p-1 border border-gray-300 rounded max-w-[200px] truncate ${msg.senderId===currentUser.id?'self-end':'self-start'}`}>
+                                                <div className={`text-[10px] bg-gray-100 p-1 border border-gray-300 rounded max-w-[200px] truncate ${isOwnMessage?'self-end':'self-start'}`}>
                                                     <span className="font-bold text-blue-700">{msg.replyTo.sender}</span>: {msg.replyTo.text}
                                                 </div>
                                             )}
                                             <div
                                                 onDoubleClick={() => setReplyToMsg(msg)}
-                                                className={`p-2 shadow-sm rounded-lg ${msg.senderId===currentUser.id?'rounded-tr-none':'rounded-tl-none'}`}
-                                                style={{ backgroundColor: finalBgColor === 'transparent' ? (msg.senderId===currentUser.id ? '#e1ffc7' : '#ffffff') : finalBgColor, border: '1px solid #ccc' }}
+                                                className={`p-2 shadow-sm rounded-lg ${isOwnMessage?'rounded-tr-none':'rounded-tl-none'}`}
+                                                style={{ backgroundColor: finalBgColor === 'transparent' ? (isOwnMessage ? '#e1ffc7' : '#ffffff') : finalBgColor, border: '1px solid #ccc' }}
                                             >
                                                 <div className="flex justify-between items-center pb-1 gap-3">
-                                                    <span className="text-[12px] font-bold flex items-center gap-1 cursor-pointer" onClick={(e) => { e.stopPropagation(); setActiveMenuUser(senderData.id ? senderData : { id: msg.senderId, name: msg.sender, avatar: msg.avatar, role: msg.role }); }}>
+                                                    <span className="text-[12px] font-bold flex items-center gap-1 cursor-pointer" onClick={(e) => { e.stopPropagation(); setActiveMenuUser(senderData.id ? senderData : { id: senderUserId, name: msg.sender, avatar: msg.avatar, role: msg.role }); }}>
                                                         {badge && (SVGBadges[badge] || <span className="ml-1">{badge}</span>)}
                                                         <span className={senderData.role === 'Master' ? 'bg-gradient-to-r from-yellow-600 via-red-500 to-yellow-600 text-transparent bg-clip-text animate-pulse font-black' : customAnimClass} style={{color: senderData.role === 'Master' ? undefined : finalNameColor, '--name-color': finalNameColor}} data-text={msg.sender}>
                                                             {msg.sender}
@@ -4099,7 +4331,8 @@
                                     if (roomState.allowPublicImages === false) { showToast("إرسال الصور مغلق من قبل الإدارة 🚫", "error"); return; }
                                     if (currentUser.role === 'Guest' && !roomState.guestPolicies?.allowImages) { showToast("إرسال الصور مغلق للزوار 🚫", "error"); return; }
                                 }
-                                imageInputRef.current.click();
+                                if (window.NativeImagePicker?.postMessage) handleNativeImagePick();
+                                else imageInputRef.current?.click();
                             }} className="flex items-center gap-2 p-2 hover:bg-gray-200 text-sm font-bold text-gray-800 border-b border-gray-200">
                                 <ImageIcon size={16} className="text-blue-500"/> إرسال صورة
                             </button>
@@ -4326,7 +4559,7 @@
                                                     const maxMasters = room.maxMasters !== undefined ? parseInt(room.maxMasters) : 15;
                                                     if (currentMasters >= maxMasters) return showToast(`⛔ الحد الأقصى لحسابات الماستر (${maxMasters}) مكتمل في الغرفة.`, "error");
 
-                                                    await setDoc(getDocRef('room_members', u.id), { role: 'Master' }, { merge: true });
+                                                    await setDoc(getDocRef('room_members', u.authUid || u.id), { role: 'Master' }, { merge: true });
                                                     await setDoc(getDocRef('saved_members', u.id), { role: 'Master' }, { merge: true });
                                                     showToast(`تمت ترقية ${u.name} لماستر 👑`, "success");
                                                     setShowMemberList(false);
@@ -4580,7 +4813,7 @@
                 if (user.role === 'Registered' || user.role === 'SUPER_ADMIN' || user.role === 'Sales' || user.isVip) {
                     await setDoc(getDocRef('saved_members', user.id), { [key]: value }, { merge: true });
                 }
-                await setDoc(getDocRef('room_members', user.id), { [key]: value }, { merge: true });
+                await setDoc(getDocRef('room_members', user.authUid || user.id), { [key]: value }, { merge: true });
                 setUser(prev => ({...prev, [key]: value}));
                 showToast("تم التحديث بنجاح ✨", "success");
             } catch(e) { showToast("حدث خطأ أثناء الحفظ", "error"); }
@@ -4594,7 +4827,7 @@
                 if (user.role === 'Registered' || user.role === 'SUPER_ADMIN' || user.role === 'Sales' || user.isVip) {
                     await setDoc(getDocRef('saved_members', user.id), { gallery: newGallery }, { merge: true });
                 }
-                await setDoc(getDocRef('room_members', user.id), { gallery: newGallery }, { merge: true });
+                await setDoc(getDocRef('room_members', user.authUid || user.id), { gallery: newGallery }, { merge: true });
                 setUser(prev => ({...prev, gallery: newGallery}));
                 showToast("تم حذف الصورة 🗑️", "success");
             } catch(e) { showToast("حدث خطأ", "error"); }
@@ -4795,7 +5028,7 @@
                         ? await nativeFirebaseAuth('signUp', email, password)
                         : await nativeFirebaseAuth('signIn', email, password);
                     const displayName = email.split('@')[0];
-                    setUser({ id: credential.user.uid, name: displayName, role: 'Registered', email: credential.user.email, avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + encodeURIComponent(displayName), status: 'available', joinedAt: Date.now() });
+                    setUser({ id: credential.user.uid, authUid: credential.user.uid, name: displayName, role: 'Registered', email: credential.user.email, avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + encodeURIComponent(displayName), status: 'available', joinedAt: Date.now() });
                     setLoginModal(false);
                     setCurrentScreen('home');
                     showToast(loginTab === 'signup' ? 'تم إنشاء الحساب بنجاح' : 'تم تسجيل الدخول بنجاح', 'success');
@@ -4816,7 +5049,7 @@
                         await nativeFirebaseAuth('signOut');
                         throw new Error("هذا الحساب ليس حساب مالك التطبيق");
                     }
-                    setUser({ id: credential.user.uid, name: 'مالك التطبيق', role: 'SUPER_ADMIN', email: credential.user.email, avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=WATIN-OWNER', status: 'available', joinedAt: Date.now() });
+                    setUser({ id: credential.user.uid, authUid: credential.user.uid, name: 'مالك التطبيق', role: 'SUPER_ADMIN', email: credential.user.email, avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=WATIN-OWNER', status: 'available', joinedAt: Date.now() });
                     setLoginModal(false);
                     setCurrentScreen('home');
                     showToast("تم تسجيل دخول المالك", "success");
@@ -4827,6 +5060,15 @@
                 }
                 return;
             }
+            let firebaseAuthUid = '';
+            try {
+                firebaseAuthUid = await ensureNativeAuthSession();
+            } catch (error) {
+                console.error('WATIN anonymous authentication failed:', error);
+                showToast('تعذر فتح جلسة Firebase. فعّل تسجيل الدخول المجهول في Firebase Authentication.', 'error');
+                return;
+            }
+
             const inputUser = loginData.username.trim();
             const inputPass = loginData.password.trim();
 
@@ -4878,6 +5120,7 @@
                 } catch(e){}
                 setUser({
                     id: uniqueAdminId,
+                    authUid: firebaseAuthUid,
                     name: finalName, // 👈 استخدم الاسم الذي كتبه الزبون
                     role: 'SUPER_ADMIN',
                     avatar: existingData.avatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${finalName}`,
@@ -5046,6 +5289,7 @@
 
             const newUserObj = {
                 id: finalId,
+                authUid: firebaseAuthUid,
                 name: finalName,
                 role: role,
                 roomId: currentRoom ? currentRoom.id : null,
