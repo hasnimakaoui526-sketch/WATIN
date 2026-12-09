@@ -5599,67 +5599,30 @@
 
                             <div className="relative z-10 space-y-px h-full flex flex-col">
                             {activeTab === 'rooms' && (
-                                !selectedSection ? (
-                                    <div className="flex flex-col fade-in-smooth pt-2 pb-6 px-1.5 gap-[5px]">
-                                        {sections.map((sec, index) => {
-                                            const isGold = index === 0;
-
-                                            return (
-                                                <div key={sec.id} onClick={() => setSelectedSection(sec)} className={`${isGold ? 'bg-[#ffca28] border-[#fbc02d]' : 'bg-white border-[#4ade80]'} border-[1px] rounded-[3px] py-1.5 px-3 flex items-center justify-start gap-3 cursor-pointer active:scale-[0.98] transition-transform`}>
-                                                    <div className="w-[38px] h-[38px] rounded-full bg-white shadow-sm flex items-center justify-center text-xl shrink-0 border border-gray-100">{sec.flag}</div>
-                                                    <div className="flex flex-col flex-1 min-w-0 pl-2">
-                                                        <h3 className={`font-black text-[15px] truncate ${isGold ? 'text-gray-900' : 'text-[#1f4e5b]'}`}>{sec.name}</h3>
-                                                        <div className={`text-[12px] font-bold flex items-center gap-3 mt-0.5 ${isGold ? 'text-gray-700' : 'text-gray-500'}`}>
-                                                            <span className="flex items-center gap-1.5">
-                                                                <div className="flex items-end gap-[1.5px] h-[10px] shrink-0 pb-[1px]">
-                                                                    <div className={`w-[2.5px] rounded-t-sm ${isGold ? 'bg-gray-600' : 'bg-gray-400'}`} style={{animation: 'eq1 1s infinite ease-in-out'}}></div>
-                                                                    <div className={`w-[2.5px] rounded-t-sm ${isGold ? 'bg-gray-600' : 'bg-gray-400'}`} style={{animation: 'eq2 1.2s infinite ease-in-out 0.2s'}}></div>
-                                                                    <div className={`w-[2.5px] rounded-t-sm ${isGold ? 'bg-gray-600' : 'bg-gray-400'}`} style={{animation: 'eq3 0.8s infinite ease-in-out 0.4s'}}></div>
-                                                                </div>
-                                                                {users.filter(u => sec.rooms?.some(r => String(r.id) === String(u.roomId))).length} مستخدم
-                                                            </span>
-                                                            <span className="flex items-center gap-1.5">
-                                                                <MessageCircle size={12} className={isGold ? "text-gray-600" : "text-gray-400"}/>
-                                                                {sec.rooms?.length || 0} غرفة
-                                                            </span>
-                                                        </div>
-                                                    </div>
-                                                    <ChevronLeft className={isGold ? "text-gray-700" : "text-gray-400"} size={20}/>
+                                <div className="flex flex-col fade-in-smooth pt-2 pb-6 px-1.5 gap-[5px]">
+                                    {getAllRooms().filter(room => room.status !== 'invisible' || user?.role === 'SUPER_ADMIN').map(room => (
+                                        <div key={room.id} onClick={() => handleRoomClick(room, room.sectionId)} className="bg-white border-[#4ade80] border-[1px] rounded-[3px] py-2 px-3 flex items-center justify-start gap-3 cursor-pointer active:scale-[0.98] transition-transform shadow-sm">
+                                            <div className="w-[44px] h-[44px] shrink-0 flex items-center justify-center rounded-full border border-gray-200 bg-gray-100 overflow-hidden text-gray-400 shadow-sm">
+                                                {room.roomAvatar || room.avatar ? <img src={room.roomAvatar || room.avatar} className="w-full h-full object-cover" alt="room"/> : <MessageCircle size={24}/>}
+                                            </div>
+                                            <div className="flex flex-col flex-1 min-w-0">
+                                                <h3 className="font-black text-[15px] text-gray-800 truncate w-full text-right">{room.name}</h3>
+                                                <div className="flex justify-between items-center w-full mt-1">
+                                                    <span className="flex items-center gap-1.5 text-[11px] font-bold text-gray-500"><Users size={13} className="text-emerald-500"/>{users.filter(u => String(u.roomId) === String(room.id)).length} متصل</span>
+                                                    {room.description && <span className="text-[10px] text-[#00796B] bg-[#E0F2F1] px-2 py-0.5 rounded-full border border-[#B2DFDB] truncate max-w-[65%] font-extrabold" dir="rtl">{room.description}</span>}
                                                 </div>
-                                            );
-                                        })}
-                                    </div>
-                                ) : (
-                                    <div className="animate-in slide-in-from-left duration-300 ease-out bg-white/90 min-h-full">
-                                        <button onClick={() => setSelectedSection(null)} className="flex items-center gap-2 text-white bg-nav-gradient font-extrabold p-3 w-full active:scale-95 shadow-sm justify-center"><ArrowRight size={18}/><span>رجوع للأقسام</span></button>
-                                        <div className="flex flex-col pt-2 px-1.5 gap-[5px]">
-                                            {(sections.find(s => s.id === selectedSection.id)?.rooms || selectedSection.rooms || []).map(room => (
-                                                <div key={room.id} onClick={() => handleRoomClick(room, selectedSection.id)} className="bg-white border-[#4ade80] border-[1px] rounded-[3px] py-1.5 px-3 flex items-center justify-start gap-3 cursor-pointer active:scale-[0.98] transition-transform">
-                                                    <div className="w-[42px] h-[42px] shrink-0 flex items-center justify-center rounded-full border border-gray-300 bg-gray-100 overflow-hidden text-gray-400 shadow-sm">
-                                                        {room.roomAvatar ? <img src={room.roomAvatar} className="w-full h-full object-cover" alt="room"/> : <User size={26}/>}
-                                                    </div>
-                                                    <div className="flex flex-col flex-1 min-w-0 pl-1">
-                                                        <h3 className="font-bold text-[15px] text-gray-800 truncate w-full text-right">{room.name}</h3>
-                                                        <div className="flex justify-between items-center w-full mt-0.5">
-                                                            <div className="flex items-center gap-3 text-[11px] font-bold text-gray-500">
-                                                                <span className="flex items-center gap-1.5">
-                                                                    <div className="flex items-end gap-[1.5px] h-[10px] shrink-0 pb-[1px]">
-                                                                        <div className="w-[2.5px] bg-gray-400 rounded-t-sm" style={{animation: 'eq1 1s infinite ease-in-out'}}></div>
-                                                                        <div className="w-[2.5px] bg-gray-400 rounded-t-sm" style={{animation: 'eq2 1.2s infinite ease-in-out 0.2s'}}></div>
-                                                                        <div className="w-[2.5px] bg-gray-400 rounded-t-sm" style={{animation: 'eq3 0.8s infinite ease-in-out 0.4s'}}></div>
-                                                                    </div>
-                                                                    {users.filter(u => String(u.roomId) === String(room.id)).length} مستخدم
-                                                                </span>
-                                                            </div>
-                                                            {/* وصف الغرفة يظهر هنا شمال تحت */}
-                                                            {room.description && <span className="text-[10px] text-[#00796B] bg-[#E0F2F1] px-2 py-0.5 rounded-full border border-[#B2DFDB] truncate max-w-[65%] font-extrabold shadow-sm" dir="rtl">{room.description}</span>}
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            ))}
+                                            </div>
+                                            <ChevronLeft className="text-gray-400" size={19}/>
                                         </div>
-                                    </div>
-                                )
+                                    ))}
+                                    {getAllRooms().filter(room => room.status !== 'invisible' || user?.role === 'SUPER_ADMIN').length === 0 && (
+                                        <div className="flex flex-col items-center justify-center text-white/90 text-center py-16 px-6">
+                                            <MessageCircle size={48} className="mb-3 opacity-80"/>
+                                            <h3 className="font-black text-lg">لا توجد غرف دردشة حالياً</h3>
+                                            <p className="text-sm mt-2 opacity-80">ستظهر الغرف هنا مباشرة عند إنشائها من الإدارة.</p>
+                                        </div>
+                                    )}
+                                </div>
                             )}
                             {activeTab === 'favorites' && (getAllRooms().filter(r => favorites.includes(r.id)).length > 0 ? <div className="flex flex-col pt-2 px-1.5 gap-[5px] h-full fade-in-smooth">{getAllRooms().filter(r => favorites.includes(r.id)).map(room => (<div key={room.id} onClick={() => handleRoomClick(room, room.sectionId)} className="bg-white border-[#4ade80] border-[1px] rounded-[3px] py-1.5 px-3 flex items-center justify-between gap-3 cursor-pointer active:scale-[0.98] transition-transform"><button onClick={(e)=>{e.stopPropagation(); setFavorites(p => p.filter(i=>i!==room.id)); showToast("تم الإزالة من المفضلة", "info");}} className="p-2 hover:bg-gray-100 rounded-full transition-colors shrink-0"><Trash2 size={18} className="text-gray-400 hover:text-red-500"/></button><div className="flex flex-col flex-1 min-w-0 pl-1"><h3 className="font-bold text-[15px] text-gray-800 truncate w-full text-right">{room.name}</h3><div className="flex justify-between items-center w-full mt-0.5"><div className="flex items-center gap-3 text-[11px] font-bold text-gray-500"><span className="flex items-center gap-1.5"><Users size={12} className="text-gray-400"/> {room.count || 0}/{room.maxCapacity || '∞'}</span></div>{room.description && <span className="text-[10px] text-[#00796B] bg-[#E0F2F1] px-2 py-0.5 rounded-full border border-[#B2DFDB] truncate max-w-[65%] font-extrabold shadow-sm" dir="rtl">{room.description}</span>}</div></div><div className="w-[42px] h-[42px] shrink-0 flex items-center justify-center rounded-full border border-yellow-300 bg-yellow-50 overflow-hidden text-yellow-500 shadow-sm">{room.roomAvatar ? <img src={room.roomAvatar} className="w-full h-full object-cover" alt="room"/> : <StarIcon size={22} className="fill-yellow-400"/>}</div></div>))}</div> : <div className="text-center p-12 text-white m-4 fade-in-smooth flex flex-col items-center"><Heart size={56} className="mb-4 opacity-70"/><h3 className="font-bold text-xl mb-1">المفضلة فارغة</h3></div>)}
                             {activeTab === 'search' && (<div className="fade-in-smooth min-h-full flex flex-col"><div className="bg-white/95 border-b border-gray-200 flex items-center p-2 shadow-sm"><input type="text" placeholder="أدخل اسم الغرفة..." className="flex-1 bg-transparent text-center font-medium text-gray-500 outline-none p-1.5 text-[14px] placeholder-gray-400" value={searchQuery} onChange={e=>setSearchQuery(e.target.value)} autoFocus /><button onClick={() => setSearchQuery('')} className="p-1 text-gray-400 hover:text-gray-600 transition-colors"><X size={18}/></button></div>{searchQuery.trim() ? <div className="flex flex-col pt-2 px-1.5 gap-[5px] h-full">{getAllRooms().filter(r => r.name.toLowerCase().includes(searchQuery.toLowerCase())).map(room => (<div key={room.id} onClick={() => handleRoomClick(room, room.sectionId)} className="bg-white border-[#4ade80] border-[1px] rounded-[3px] py-1.5 px-3 flex items-center justify-start gap-3 cursor-pointer active:scale-[0.98] transition-transform"><div className="w-[42px] h-[42px] shrink-0 flex items-center justify-center rounded-full border border-gray-300 bg-gray-100 overflow-hidden text-gray-400 shadow-sm">{room.roomAvatar ? <img src={room.roomAvatar} className="w-full h-full object-cover" alt="room"/> : <Search size={22}/>}</div><div className="flex flex-col flex-1 min-w-0 pl-1"><h3 className="font-bold text-[15px] text-gray-800 truncate w-full text-right">{room.name}</h3><div className="flex justify-between items-center w-full mt-0.5"><div className="flex items-center gap-3 text-[11px] font-bold text-gray-500"><span className="flex items-center gap-1.5"><Users size={12} className="text-gray-400"/> {room.count || 0}/{room.maxCapacity || '∞'}</span><span className="text-gray-400 truncate max-w-[60px]">{room.sectionName}</span></div>{room.description && <span className="text-[10px] text-[#00796B] bg-[#E0F2F1] px-2 py-0.5 rounded-full border border-[#B2DFDB] truncate max-w-[50%] font-extrabold shadow-sm" dir="rtl">{room.description}</span>}</div></div></div>))}</div> : <div className="text-center p-8 mt-4 text-white/80 rounded-lg shadow-sm"><Search size={40} className="mx-auto mb-3 opacity-50"/><p className="font-bold text-sm">اكتب اسم الغرفة للبحث</p></div>}</div>)}
