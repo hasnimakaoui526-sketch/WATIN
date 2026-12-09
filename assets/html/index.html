@@ -5007,7 +5007,7 @@
 
             // 👈 3. إضافة رادار الشريط لقائمة الإغلاق
             return () => { unsubSup(); unsubSet(); unsubCs(); unsubAdmin(); unsubSections(); unsubAlert(); unsubRoots(); unsubUsers(); unsubTicker(); };
-        }, [isReady]);
+        }, [isReady, user?.role]);
 
         const handleRoomClick = (room, sectionId) => {
             if (user) {
