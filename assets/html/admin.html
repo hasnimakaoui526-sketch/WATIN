@@ -362,8 +362,8 @@
             const [loggedRole, setLoggedRole] = useState(null);
             const [loginType, setLoginType] = useState('SUPER_ADMIN');
             const [loginData, setLoginData] = useState({ username: '', password: '' });
-            const [adminConfig, setAdminConfig] = useState({ username: '5555666', password: 'admin', supervisorPassword: '123' });
-            const adminConfigRef = React.useRef({ username: '5555666', password: 'admin', supervisorPassword: '123' });
+            const [adminConfig, setAdminConfig] = useState({ username: '', password: '', supervisorPassword: '' });
+            const adminConfigRef = React.useRef({ username: '', password: '', supervisorPassword: '' });
             const [isLoading, setIsLoading] = useState(false);
 
             // --- متغيرات الحارس والزر النووي ---
@@ -516,7 +516,7 @@
                         setTempAdminConfig({
                             username: data.username || '',
                             password: data.password || '',
-                            supervisorPassword: data.supervisorPassword || '123'
+                            supervisorPassword: data.supervisorPassword || ''
                         });
                     }
                     // عدم إنشاء document تلقائياً لتجنب أخطاء الصلاحيات
@@ -719,9 +719,9 @@
 
                     // القيم المرجعية: Firestore أولاً، وإلا القيم الافتراضية
                     const cfg = adminConfigRef.current;
-                    const validUsername = cfg.username || '5555666';
-                    const validPassword = cfg.password || 'admin';
-                    const validSuperPass = cfg.supervisorPassword || '123';
+                    const validUsername = cfg.username || '';
+                    const validPassword = cfg.password || '';
+                    const validSuperPass = cfg.supervisorPassword || '';
 
                     if (loginType === 'SUPER_ADMIN') {
                         // المالك الوحيد: تحقق Firebase Email/Password ثم طابق UID الموثوق.
@@ -743,7 +743,7 @@
                     } else {
                         if (!uname || !upass) {
                             showToast("الاسم وكلمة المرور مطلوبة", "warning");
-                        } else if (upass === validSuperPass) {
+                        } else if (validSuperPass && upass === validSuperPass) {
                             const userId = firebaseUser ? firebaseUser.uid : 'sup_' + Date.now();
                             try {
                                 await setDoc(getDocRef('saved_members', userId), {
