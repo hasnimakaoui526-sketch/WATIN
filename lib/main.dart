@@ -411,6 +411,7 @@ class _ChatWebViewPageState extends State<ChatWebViewPage> {
               _sendNativeFirestoreResult({
                 'id': subscriptionId,
                 'event': true,
+                'kind': isDocument ? 'document' : 'query',
                 'success': true,
                 'snapshot': wireSnapshot,
               });
