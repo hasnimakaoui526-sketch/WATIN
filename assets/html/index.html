@@ -206,7 +206,6 @@
     const firebaseConfig = fallbackConfig;
     const app = initializeApp(firebaseConfig);
     // يتم اختيار الجسر الأصلي إذا كانت الصفحة تعمل داخل تطبيق Android.
-    const db = window.NativeFirebaseStore?.postMessage ? { __watinNativeFirestore: true } : webGetFirestore(app);
 
     // تسجيل الدخول وإنشاء الحساب عبر Firebase Android الأصلي لتجنب رفض مفتاح Web API داخل WebView.
     let nativeAuthRequestCounter = 0;
