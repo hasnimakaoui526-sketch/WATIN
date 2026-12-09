@@ -17,6 +17,7 @@
                 "recharts": "https://esm.sh/recharts@2.12.0?deps=react@18.2.0,react-dom@18.2.0",
                 "lucide-react": "https://esm.sh/lucide-react@0.294.0",
                 "firebase/app": "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js",
+                "firebase/auth": "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js",
                 "firebase/firestore": "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js"
             }
         }
@@ -163,6 +164,7 @@
         import ReactDOM from 'react-dom/client';
         import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip } from 'recharts';
         import { initializeApp } from "firebase/app";
+        import { getAuth, signInAnonymously, signInWithCustomToken, signInWithEmailAndPassword, onAuthStateChanged } from "firebase/auth";
 
         import { getFirestore, doc, setDoc, onSnapshot, updateDoc, deleteDoc, collection, getDoc, query, orderBy, limit, addDoc, limitToLast, writeBatch, getDocs, where } from "firebase/firestore";
         import {
@@ -189,38 +191,8 @@
         // لا نسمح بإعداد __firebase_config خارجي بتبديل مشروع المصادقة.
         const firebaseConfig = fallbackConfig;
         const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
         const db = getFirestore(app);
-
-        // مصادقة Firebase تتم من Android الأصلي عبر قناة WebView نفسها المستخدمة في الصفحة الرئيسية.
-        let nativeAuthRequestCounter = 0;
-        const nativeAuthPendingRequests = new Map();
-
-        window.__watinNativeAuthResult = (result) => {
-            const pending = nativeAuthPendingRequests.get(result?.id);
-            if (!pending) return;
-            nativeAuthPendingRequests.delete(result.id);
-            if (result.success) {
-                pending.resolve({ user: result.user || null });
-            } else {
-                const error = new Error(result.message || 'تعذر إكمال تسجيل الدخول');
-                error.code = result.code || 'auth/internal-error';
-                pending.reject(error);
-            }
-        };
-
-        const nativeFirebaseAuth = (action, email = '', password = '', token = '') =>
-            new Promise((resolve, reject) => {
-                const channel = window.NativeFirebaseAuth;
-                if (!channel || typeof channel.postMessage !== 'function') {
-                    const error = new Error('خدمة مصادقة Android غير متاحة داخل هذه الصفحة');
-                    error.code = 'auth/native-bridge-unavailable';
-                    reject(error);
-                    return;
-                }
-                const id = 'watin-admin-auth-' + Date.now() + '-' + (++nativeAuthRequestCounter);
-                nativeAuthPendingRequests.set(id, { resolve, reject });
-                channel.postMessage(JSON.stringify({ id, action, email, password, token }));
-            });
 
         const DEFAULT_SECTIONS = [{ id: 'sec1', name: 'القسم العام', flag: '👑', rooms: [{ id: 'room101', name: 'الغرفة الرئيسية', registeredUsername: 'الادارة', count: 0, memberPass: '123', registeredPass: 'admin', allowBgChange: true, allowRoomImageChange: true, maxCapacity: 50, maxMasters: 15, maxAdmins: 15, maxMembers: 15, status: 'open' }] }];
         const IMGBB_API_KEY = "6df3de5bcbbbcff8ecba54cf17772fb2";
@@ -485,25 +457,53 @@
             };
 
             useEffect(() => {
-                let cancelled = false;
+                let isResolved = false;
+                const fallbackTimer = setTimeout(() => {
+                    if (!isResolved) {
+                        isResolved = true;
+                        setIsReady(true);
+                    }
+                }, 2500);
 
                 const initAuth = async () => {
                     try {
-                        // حافظ على جلسة المالك إن كانت موجودة، وإلا أنشئ جلسة مجهولة مثل الصفحة الرئيسية.
-                        let session = await nativeFirebaseAuth('getCurrentUser');
-                        if (!session.user) {
-                            session = await nativeFirebaseAuth('signInAnonymously');
+                        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                            try {
+                                await signInWithCustomToken(auth, __initial_auth_token);
+                            } catch (error) {
+                                console.warn("Initial custom token sign-in failed:", error?.code);
+                                await signInAnonymously(auth).catch(() => { });
+                            }
+                        } else if (!auth.currentUser) {
+                            await signInAnonymously(auth).catch((error) => {
+                                console.warn("Anonymous auth unavailable:", error?.code);
+                            });
                         }
-                        if (!cancelled) setFirebaseUser(session.user || null);
                     } catch (error) {
-                        console.warn("Native Firebase initialization failed:", error?.code || error?.message);
+                        console.warn("Firebase initialization auth failed:", error?.code || error?.message);
                     } finally {
-                        if (!cancelled) setIsReady(true);
+                        if (!isResolved) {
+                            isResolved = true;
+                            clearTimeout(fallbackTimer);
+                            setIsReady(true);
+                        }
                     }
                 };
 
                 initAuth();
-                return () => { cancelled = true; };
+                const unsubscribe = onAuthStateChanged(auth, (user) => {
+                    setFirebaseUser(user);
+                    if (!isResolved) {
+                        isResolved = true;
+                        clearTimeout(fallbackTimer);
+                        setIsReady(true);
+                    }
+                });
+
+                return () => {
+                    clearTimeout(fallbackTimer);
+                    unsubscribe();
+                };
             }, []);
 
             // --- 🚀 جلب البيانات - تطبيق مستقل بالكامل 🚀 ---
@@ -735,9 +735,9 @@
                         try {
                             // جلسة Web Authentication هذه هي نفسها التي تستخدمها Firestore
                             // للتحقق من UID المالك في قواعد الأمان.
-                            const credential = await nativeFirebaseAuth('signIn', uname, ownerPassword);
-                            if (credential.user?.uid !== 'HcIZNCaUM7S4daO6lJl92TptVg33') {
-                                await nativeFirebaseAuth('signOut').catch(() => { });
+                            const credential = await signInWithEmailAndPassword(auth, uname, ownerPassword);
+                            if (credential.user.uid !== 'HcIZNCaUM7S4daO6lJl92TptVg33') {
+                                await auth.signOut();
                                 showToast("تم التحقق من الحساب لكنه ليس حساب مالك التطبيق", "error");
                                 return;
                             }
