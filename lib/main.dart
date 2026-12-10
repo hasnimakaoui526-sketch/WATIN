@@ -582,17 +582,6 @@ class _ChatWebViewPageState extends State<ChatWebViewPage> {
     if (_controller.platform is AndroidWebViewController) {
       final androidCtrl = _controller.platform as AndroidWebViewController;
 
-      // إرسال أخطاء JavaScript الحقيقية من Android WebView بدلاً من رسالة Script error العامة.
-      await androidCtrl.setOnConsoleMessage((message) {
-        // تجاهل التحذيرات والمعلومات؛ اعرض أخطاء JavaScript الحقيقية فقط.
-        if (!message.level.toString().toLowerCase().contains('error')) return;
-        final detail = 'ANDROID CONSOLE [${message.level}]: ${message.message}';
-        debugPrint('WATIN $detail');
-        _controller.runJavaScript(
-          'window.__watinAppendNativeConsole?.(${jsonEncode(detail)});',
-        ).catchError((_) {});
-      });
-
       // ✅ 1. تشغيل الصوت بدون ما المستخدم يضغط زرار
       androidCtrl.setMediaPlaybackRequiresUserGesture(false);
 
