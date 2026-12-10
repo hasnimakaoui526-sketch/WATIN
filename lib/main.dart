@@ -584,6 +584,8 @@ class _ChatWebViewPageState extends State<ChatWebViewPage> {
 
       // إرسال أخطاء JavaScript الحقيقية من Android WebView بدلاً من رسالة Script error العامة.
       await androidCtrl.setOnConsoleMessage((message) {
+        // تجاهل التحذيرات والمعلومات؛ اعرض أخطاء JavaScript الحقيقية فقط.
+        if (!message.level.toString().toLowerCase().contains('error')) return;
         final detail = 'ANDROID CONSOLE [${message.level}]: ${message.message}';
         debugPrint('WATIN $detail');
         _controller.runJavaScript(
