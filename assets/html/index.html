@@ -1884,7 +1884,7 @@
         };
 
         // --- Add Account Logic & Limits ---
-        const tabTitles = { info: 'معلومات الغرفة', accounts: 'إدارة الحسابات', settings: 'إعدادات الغرفة', security: 'الضوابط والأمان', users: 'الرقابة والأعضاء', banned: 'المحظورين والمكتومين', appearance: 'المظهر والألوان', advanced: 'الإعدادات المتقدمة والفعاليات', reports: 'التقارير وسجل الإدارة' };
+        const tabTitles = { superAdmin: 'الإدارة العليا', info: 'معلومات الغرفة', accounts: 'إدارة الحسابات', settings: 'إعدادات الغرفة', security: 'الضوابط والأمان', users: 'الرقابة والأعضاء', banned: 'المحظورين والمكتومين', appearance: 'المظهر والألوان', advanced: 'الإعدادات المتقدمة والفعاليات', reports: 'التقارير وسجل الإدارة' };
         const roomLimits = { Member: 15, Admin: 15, SuperAdmin: 15, Master: 15, Root: 15 };
         const defaultPermissions = {
             'Root': { suspend: false, kick: false, micRole: false, clearText: false, globalMsg: false, unban: false, logoutLog: false, manageAccounts: false, manageMember: false, manageAdmin: false, manageSuperAdmin: false, manageMaster: false, roomSettings: false, supervisorReports: false },
@@ -3174,20 +3174,16 @@
                             <div className="flex-1 overflow-y-auto bg-white custom-scrollbar text-right" dir="rtl">
 
                                 {/* لوحة الإدارة العليا للمالك — كانت علامة التبويب تفتح محتوى فارغاً لعدم وجود قسم عرض لها */}
-                                {adminTab === 'superAdmin' && currentUser.role === 'SUPER_ADMIN' && (
+                                {adminTab === 'superAdmin' && (
                                     <div className="p-4 space-y-4 bg-white text-right h-full overflow-y-auto" dir="rtl">
                                         <div className="rounded-2xl bg-gradient-to-l from-slate-950 via-slate-800 to-amber-700 p-5 text-white shadow-lg">
                                             <div className="flex items-center gap-2 text-amber-300 mb-2"><Crown size={22}/><span className="font-black text-sm">الإدارة العليا</span></div>
                                             <h3 className="text-2xl font-black">مرحباً، مالك التطبيق</h3>
                                             <p className="text-xs text-white/80 mt-2">لوحة إدارة المالك — وَتِين</p>
                                         </div>
-                                        <div className="grid grid-cols-2 gap-3">
-                                            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4"><Users size={20} className="text-indigo-600 mb-2"/><div className="text-2xl font-black text-slate-900">{allRoomUsers.length}</div><div className="text-xs font-bold text-slate-500">الأعضاء في الغرفة</div></div>
-                                            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4"><MessageSquare size={20} className="text-emerald-600 mb-2"/><div className="text-sm font-black text-slate-900 truncate">{room.name || 'الغرفة الحالية'}</div><div className="text-xs font-bold text-slate-500">الغرفة الحالية</div></div>
-                                        </div>
                                         <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
-                                            <div className="font-black text-amber-900 mb-1">صلاحيات المالك</div>
-                                            <p className="text-xs leading-6 text-amber-800">تم التعرف على حساب المالك. يمكنك إدارة إعدادات الغرفة والحسابات والأعضاء والتقارير من الأقسام التالية.</p>
+                                            <div className="font-black text-amber-900 mb-1">لوحة المالك</div>
+                                            <p className="text-xs leading-6 text-amber-800">تم فتح لوحة الإدارة العليا. اختر القسم الذي تريد إدارته.</p>
                                         </div>
                                         <div className="grid grid-cols-2 gap-2">
                                             <button onClick={() => setAdminTab('accounts')} className="rounded-xl bg-slate-900 text-white p-3 font-bold text-sm flex items-center justify-center gap-2"><UserCog size={17}/> إدارة الحسابات</button>
