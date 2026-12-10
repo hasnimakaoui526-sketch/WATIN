@@ -5077,9 +5077,13 @@
         const getAllRooms = () => { let rooms = []; sections.forEach(s => { if(s.rooms) s.rooms.forEach(r => rooms.push({...r, sectionId: s.id, sectionName: s.name})); }); return rooms; };
 
         const openExternalAdmin = () => {
-            // لوحة الإدارة موجودة كملف محلي داخل assets/html في تطبيق WATIN.
-            // فتحها داخل نفس WebView بدلاً من إظهار رسالة تعطيل قديمة.
-            window.location.href = 'admin.html';
+            // افتح ملف لوحة الإدارة من Flutter Asset مباشرة لتفادي اختلاف مسارات WebView النسبية.
+            const channel = window.NativeOpenAdmin;
+            if (channel && typeof channel.postMessage === 'function') {
+                channel.postMessage('open');
+            } else {
+                window.location.href = 'admin.html';
+            }
         };
 
         const handleDownloadClick = () => {
