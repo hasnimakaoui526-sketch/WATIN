@@ -234,7 +234,7 @@
 
     <script type="text/babel" data-type="module">
         import React, { useState, useEffect, useRef } from 'react';
-        import ReactDOM from 'react-dom/client';
+        import { createRoot } from 'react-dom/client';
         // لوحة الإدارة تستخدم Firebase Android الأصلي عبر قنوات WebView الآمنة.
         import {
             Home, Users, Settings, LogOut, Shield, Crown, CheckCircle, AlertCircle, Trash2, Edit3, Plus, Image as ImageIcon, Save, Activity, Flag, X, Headphones, Briefcase, ShieldCheck, Copy, BarChart3, Server, FolderPlus, Key, Palette, Star, Download, FileText, Send, Search, Zap, Radio, Globe, TerminalSquare, AlertTriangle, Eye, MessageSquare, MessageCircle, MicOff, Ban, UserMinus, Volume2, User, Clock, Mic, RefreshCw, Camera, Sparkles, Gamepad2, MapPin, Vote, Menu as MenuIcon, ChevronRight, ChevronLeft, Check, Filter, Timer, Video, VideoOff, Lock, Unlock, UserCog, MonitorOff, History, Loader2, Skull
@@ -2889,7 +2889,7 @@
             );
         };
 
-        const root = ReactDOM.createRoot(document.getElementById('root'));
+        const root = createRoot(document.getElementById('root'));
         root.render(<App />);
         document.getElementById('root').dataset.watinReady = '1';
     </script>
