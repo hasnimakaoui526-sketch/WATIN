@@ -161,18 +161,51 @@
 
     <script>
         (() => {
-            const showStartupError = (message) => {
+            let bootError = '';
+            const safeText = (value) => String(value ?? '').replace(/[&<>]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[ch]));
+            const renderBootError = () => {
                 const root = document.getElementById('root');
-                if (!root || root.dataset.watinReady === '1' || root.childElementCount > 0) return;
-                const safe = String(message || 'تعذر بدء لوحة الإدارة').slice(0, 700);
-                root.innerHTML = '<div dir="rtl" style="min-height:100%;padding:24px;background:#f8fafc;color:#0f172a;font-family:Arial,sans-serif"><h2 style="font-size:22px;font-weight:800;margin:18px 0">تعذر تشغيل لوحة إدارة وَتِين</h2><p style="line-height:1.8">حدث خطأ أثناء تحميل الصفحة. أرسل هذه الرسالة للدعم الفني:</p><pre style="white-space:pre-wrap;overflow-wrap:anywhere;background:#fff;border:1px solid #cbd5e1;border-radius:12px;padding:14px;color:#991b1b">' + safe.replace(/[&<>]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[ch])) + '</pre><p style="font-size:12px;color:#64748b">رمز الصفحة: WATIN-ADMIN-BOOT</p></div>';
+                if (!root || root.dataset.watinReady === '1' || root.childElementCount > 0 || !bootError) return;
+                root.innerHTML = '<div dir="rtl" style="min-height:100%;padding:24px;background:#f8fafc;color:#0f172a;font-family:Arial,sans-serif"><h2 style="font-size:22px;font-weight:800;margin:18px 0">تعذر تشغيل لوحة إدارة وَتِين</h2><p style="line-height:1.8">تفاصيل الخطأ التقني من داخل WebView:</p><pre style="white-space:pre-wrap;overflow-wrap:anywhere;background:#fff;border:1px solid #cbd5e1;border-radius:12px;padding:14px;color:#991b1b;font-size:12px;direction:ltr;text-align:left">' + safeText(bootError).slice(0,2400) + '</pre><p style="font-size:12px;color:#64748b">رمز الصفحة: WATIN-ADMIN-BOOT-2</p></div>';
+            };
+            const record = (detail) => {
+                if (bootError) bootError += '\n---\n' + detail;
+                else bootError = detail;
+                renderBootError();
             };
             window.addEventListener('error', event => {
-                if (!document.getElementById('root')?.childElementCount) showStartupError(event.message || event.filename || 'خطأ JavaScript');
-            });
+                const target = event.target && event.target !== window ? event.target : null;
+                if (target) {
+                    const source = target.src || target.href || target.currentSrc || '(مصدر غير متاح)';
+                    record('RESOURCE ERROR\nTag: ' + (target.tagName || 'unknown') + '\nURL: ' + source);
+                    return;
+                }
+                if (!document.getElementById('root')?.childElementCount) {
+                    record('JAVASCRIPT ERROR\nMessage: ' + (event.message || 'Script error (cross-origin or module load)') +
+                        '\nFile: ' + (event.filename || '(hidden by browser)') +
+                        '\nLine: ' + (event.lineno || '?') + '\nColumn: ' + (event.colno || '?') +
+                        '\nStack: ' + (event.error?.stack || '(stack not exposed by WebView)'));
+                }
+            }, true);
             window.addEventListener('unhandledrejection', event => {
-                if (!document.getElementById('root')?.childElementCount) showStartupError(event.reason?.stack || event.reason?.message || event.reason || 'خطأ تحميل وحدة JavaScript');
+                if (!document.getElementById('root')?.childElementCount) {
+                    const reason = event.reason;
+                    record('UNHANDLED PROMISE\n' + (reason?.stack || reason?.message || String(reason || 'unknown rejection')));
+                }
             });
+            const originalConsoleError = console.error.bind(console);
+            console.error = (...args) => {
+                originalConsoleError(...args);
+                if (!document.getElementById('root')?.childElementCount) {
+                    record('CONSOLE ERROR\n' + args.map(x => x?.stack || x?.message || String(x)).join(' | '));
+                }
+            };
+            document.addEventListener('DOMContentLoaded', renderBootError);
+            window.setTimeout(() => {
+                if (!document.getElementById('root')?.childElementCount && !document.getElementById('root')?.dataset.watinReady) {
+                    record('BOOT TIMEOUT\nNo React interface mounted after 12 seconds. Check external module imports and JavaScript execution.');
+                }
+            }, 12000);
         })();
     </script>
 
