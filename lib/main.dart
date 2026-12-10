@@ -531,6 +531,13 @@ class _ChatWebViewPageState extends State<ChatWebViewPage> {
         onPageFinished: (_) {
           if (mounted) setState(() => _isLoading = false);
         },
+        onWebResourceError: (error) {
+          final detail = 'WEB RESOURCE ERROR: ${error.errorCode} ${error.description} URL=${error.url}';
+          debugPrint('WATIN $detail');
+          _controller.runJavaScript(
+            'window.__watinRecordBootError?.(${jsonEncode(detail)});',
+          ).catchError((_) {});
+        },
         onNavigationRequest: (req) {
           // خليه يفتح الـ HTML بس — أي رابط تاني يتجاهله
           if (req.url.startsWith('file://') ||
@@ -574,6 +581,15 @@ class _ChatWebViewPageState extends State<ChatWebViewPage> {
     // الإعدادات الخاصة بـ Android — دي اللي بتحل مشكلة الأنيميشن والمايك
     if (_controller.platform is AndroidWebViewController) {
       final androidCtrl = _controller.platform as AndroidWebViewController;
+
+      // إرسال أخطاء JavaScript الحقيقية من Android WebView بدلاً من رسالة Script error العامة.
+      await androidCtrl.setOnConsoleMessage((message) {
+        final detail = 'ANDROID CONSOLE [${message.level}]: ${message.message}';
+        debugPrint('WATIN $detail');
+        _controller.runJavaScript(
+          'window.__watinAppendNativeConsole?.(${jsonEncode(detail)});',
+        ).catchError((_) {});
+      });
 
       // ✅ 1. تشغيل الصوت بدون ما المستخدم يضغط زرار
       androidCtrl.setMediaPlaybackRequiresUserGesture(false);
