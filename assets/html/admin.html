@@ -618,6 +618,49 @@
             { name: 'الجمعة', views: 1200 }
         ];
 
+        // Normalize Firestore values before rendering: old documents can store nested lists as maps or null.
+        const adminSafeObject = (value) => value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+        const adminSafeList = (value) => Array.isArray(value) ? value : [];
+        const adminSafeRooms = (value) => {
+            if (Array.isArray(value)) {
+                return value.filter(room => room && typeof room === 'object' && !Array.isArray(room))
+                    .map((room, index) => ({ ...room, id: room.id ?? room.roomId ?? String(index) }));
+            }
+            return Object.entries(adminSafeObject(value)).map(([id, room]) => ({
+                ...adminSafeObject(room),
+                id: adminSafeObject(room).id ?? id
+            }));
+        };
+
+        class DashboardRenderBoundary extends React.Component {
+            constructor(props) {
+                super(props);
+                this.state = { error: null };
+            }
+            static getDerivedStateFromError(error) {
+                return { error };
+            }
+            componentDidCatch(error, info) {
+                console.error('WATIN dashboard section render failed:', error, info?.componentStack || '');
+            }
+            render() {
+                if (this.state.error) {
+                    const detail = this.state.error?.stack || this.state.error?.message || String(this.state.error);
+                    return (
+                        <div dir="rtl" className="mx-auto max-w-3xl rounded-3xl border border-rose-200 bg-white p-6 shadow-sm">
+                            <div className="mb-3 flex items-center gap-2 text-rose-700 font-black text-lg">
+                                <AlertCircle size={22}/> تعذر عرض هذا القسم
+                            </div>
+                            <p className="mb-3 text-sm text-slate-600">لم تتوقف لوحة المالك كاملة. هذا الخطأ خاص بالقسم الذي فتحته:</p>
+                            <pre dir="ltr" className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-xl bg-rose-50 p-3 text-left text-xs text-rose-800">{detail}</pre>
+                            <button type="button" onClick={() => this.setState({ error: null })} className="mt-4 rounded-xl bg-slate-900 px-5 py-3 font-bold text-white">إعادة محاولة القسم</button>
+                        </div>
+                    );
+                }
+                return this.props.children;
+            }
+        }
+
         const App = () => {
             const [firebaseUser, setFirebaseUser] = useState(null);
             const [isLoggedIn, setIsLoggedIn] = useState(false);
@@ -766,7 +809,7 @@
                 }, (err) => console.warn('adminConfig fetch failed, using defaults:', err.code));
 
                 const unsubSup = onSnapshot(getDocRef('sys_config', 'supervisors'), (snap) => {
-                    if (snap.exists()) setSupervisors(snap.data().list || {});
+                    if (snap.exists()) setSupervisors(adminSafeObject(snap.data().list));
                 }, (err) => console.warn(err));
 
                 const unsubSet = onSnapshot(getDocRef('sys_config', 'settings'), (snap) => {
@@ -774,12 +817,12 @@
                 }, (err) => console.warn(err));
 
                 const unsubCs = onSnapshot(getDocRef('sys_config', 'cs_auth'), (snap) => {
-                    if (snap.exists()) setCsConfig(snap.data());
+                    if (snap.exists()) setCsConfig({ memberPass: '1111', registeredPass: '2222', ...adminSafeObject(snap.data()) });
                 }, (err) => console.warn(err));
 
                 const unsubSections = onSnapshot(getColRef('sections'), (snap) => {
                     // docId = Firestore document ID الحقيقي، id = الحقل الداخلي في البيانات
-                    const allDocs = snap.docs.map(d => ({ docId: d.id, ...d.data() }));
+                    const allDocs = adminSafeList(snap.docs).map(d => ({ docId: d.id, ...adminSafeObject(d.data()) }));
 
                     if (allDocs.length === 0) {
                         setSections([]);
@@ -788,29 +831,29 @@
 
                     // فلترة الأقسام: docs بها isSection:true أو rooms[] array (وليست room docs مستقلة)
                     const sectionDocs = allDocs.filter(d => d.isSection === true || (Array.isArray(d.rooms) && !d._isRoomDoc));
-                    if (sectionDocs.length > 0) {
-                        setSections(sectionDocs);
-                        return;
-                    }
-
-                    // fallback: أقسام بدون علامة isSection — قد تكون بنية قديمة
+                    // تطبيع الأقسام والغرف: بعض السجلات القديمة تخزن rooms كخريطة بدلاً من مصفوفة.
                     const fallbackSections = allDocs.filter(d => !d._isRoomDoc && d.name);
-                    if (fallbackSections.length > 0) {
-                        setSections(fallbackSections);
-                    }
+                    const sourceSections = sectionDocs.length > 0 ? sectionDocs : fallbackSections;
+                    setSections(sourceSections.map(section => ({
+                        ...section,
+                        id: section.id ?? section.docId,
+                        name: typeof section.name === 'string' ? section.name : String(section.name ?? ''),
+                        flag: typeof section.flag === 'string' ? section.flag : '🌐',
+                        rooms: adminSafeRooms(section.rooms)
+                    })));
                 }, (err) => console.warn(err));
 
                 const unsubOnline = onSnapshot(getColRef('room_members'), (snap) => {
-                    setUsers(snap.docs.map(d => ({ ...d.data(), isOnline: true })));
+                    setUsers(adminSafeList(snap.docs).map(d => ({ ...adminSafeObject(d.data()), id: d.id, isOnline: true })));
                     setSysHealth(100);
                 }, (err) => console.warn(err));
 
                 const unsubSaved = onSnapshot(getColRef('saved_members'), (snap) => {
-                    setOfflineUsers(snap.docs.map(d => ({ ...d.data(), isOnline: false })));
+                    setOfflineUsers(adminSafeList(snap.docs).map(d => ({ ...adminSafeObject(d.data()), id: d.id, isOnline: false })));
                 }, (err) => console.warn(err));
 
                 const unsubReports = onSnapshot(getColRef('reports'), (snap) => {
-                    let loadedReports = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+                    let loadedReports = adminSafeList(snap.docs).map(d => ({ id: d.id, ...adminSafeObject(d.data()) }));
                     loadedReports.sort((a, b) => (b.time || 0) - (a.time || 0));
                     setReports(loadedReports.slice(0, 20));
                 }, (err) => console.warn(err));
@@ -818,26 +861,26 @@
                 const autoModRef = getDocRef('sys_config', 'automod');
                 const unsubAutoMod = onSnapshot(autoModRef, (snap) => {
                     if (snap.exists()) {
-                        const words = snap.data().badWords || [];
-                        setBadWords(words.join('، '));
+                        const words = snap.data().badWords;
+                        setBadWords(Array.isArray(words) ? words.join('، ') : (typeof words === 'string' ? words : ''));
                     }
                 }, (err) => console.warn(err));
 
                 const unsubRoomStates = onSnapshot(getColRef('room_states'), (snap) => {
                     const states = {};
-                    snap.docs.forEach(d => { states[d.id] = d.data(); });
+                    adminSafeList(snap.docs).forEach(d => { states[d.id] = adminSafeObject(d.data()); });
                     setRoomStates(states);
                 }, (err) => console.warn(err));
 
                 const unsubRoots = onSnapshot(getColRef('root_accounts'), snap => {
-                    setRootAccountsList(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+                    setRootAccountsList(adminSafeList(snap.docs).map(d => ({ id: d.id, ...adminSafeObject(d.data()) })));
                 }, err => console.warn(err));
 
                 const unsubLicenses = () => { }; // التطبيق مستقل - لا ترخيص خارجي
 
                 const qLogs = query(getColRef('audit_logs'), orderBy('timestamp', 'desc'), limit(50));
                 const unsubLogs = onSnapshot(qLogs, (snap) => {
-                    setAuditLogs(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+                    setAuditLogs(adminSafeList(snap.docs).map(d => ({ id: d.id, ...adminSafeObject(d.data()) })));
                 }, (err) => console.warn(err));
 
                 const lockRef = getDocRef('sys_config', 'admin_lock');
@@ -872,7 +915,7 @@
                 if (!monitoringRoom) return;
                 const q = query(getColRef(`messages_${monitoringRoom.id}`), orderBy('timeFull', 'asc'), limitToLast(50));
                 const unsub = onSnapshot(q, snap => {
-                    setMonitorMessages(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+                    setMonitorMessages(adminSafeList(snap.docs).map(d => ({ id: d.id, ...adminSafeObject(d.data()) })));
                 }, (err) => console.warn(err));
                 return unsub;
             }, [monitoringRoom]);
@@ -903,7 +946,7 @@
             useEffect(() => {
                 if (!viewRoomAccounts) return;
                 const unsubRoom = onSnapshot(getColRef(`room_accounts_${viewRoomAccounts.id}`), snap => {
-                    const accs = snap.docs.map(d => ({ id: d.id, ...d.data(), isGlobal: false }));
+                    const accs = adminSafeList(snap.docs).map(d => ({ id: d.id, ...adminSafeObject(d.data()), isGlobal: false }));
                     setRoomAccountsList(prev => {
                         const map = new Map(prev.map(p => [p.id, p]));
                         accs.forEach(a => map.set(a.id, a));
@@ -1751,6 +1794,8 @@
                     </header>
 
                     <main className="flex-1 overflow-y-auto p-4 md:p-8 custom-scrollbar relative z-10">
+                        <DashboardRenderBoundary key={activeTab}>
+
                         {showNuclearMenu && (
                             <div className="bg-red-50 border-4 border-red-500 rounded-3xl p-8 mb-8 text-center shadow-[0_0_40px_rgba(239,68,68,0.3)] animate-in slide-in-from-top-10 relative overflow-hidden">
                                 <div className="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/stardust.png')] opacity-10 mix-blend-multiply"></div>
@@ -2569,6 +2614,8 @@
                                 </div>
                             </div>
                         )}
+                    
+                        </DashboardRenderBoundary>
                     </main>
 
                     {monitoringRoom && (
