@@ -4858,6 +4858,11 @@
                         setUser({ id: owner.uid, authUid: owner.uid, name: 'مالك التطبيق', role: 'SUPER_ADMIN', email: owner.email || 'hasnimakaoui526@gmail.com', avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=WATIN-OWNER', status: 'available', joinedAt: Date.now() });
                         setLoginModal(false);
                         setCurrentScreen('home');
+                        // عند وجود جلسة مالك موثقة محفوظة، افتح لوحة المالك مباشرة عند تشغيل التطبيق.
+                        const adminBridge = window.NativeOpenAdmin;
+                        if (adminBridge && typeof adminBridge.postMessage === 'function') {
+                            adminBridge.postMessage('open');
+                        }
                     }
                 } catch (error) {
                     console.warn('Owner session restore failed:', error?.code || error?.message);
