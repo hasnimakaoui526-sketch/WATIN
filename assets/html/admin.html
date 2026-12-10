@@ -11,7 +11,6 @@
             const record = (detail) => {
                 bootError = bootError ? bootError + '\n---\n' + detail : detail;
                 window.__watinBootErrorText = bootError;
-                renderBootError();
             };
             const renderBootError = () => {
                 const root = document.getElementById('root');
@@ -19,15 +18,13 @@
                 root.innerHTML = '<div dir="rtl" style="min-height:100%;padding:24px;background:#f8fafc;color:#0f172a;font-family:Arial,sans-serif"><h2 style="font-size:22px;font-weight:800;margin:18px 0">تعذر تشغيل لوحة إدارة وَتِين</h2><p style="line-height:1.8">تفاصيل الخطأ من WebView:</p><pre style="white-space:pre-wrap;overflow-wrap:anywhere;background:#fff;border:1px solid #cbd5e1;border-radius:12px;padding:14px;color:#991b1b;font-size:12px;direction:ltr;text-align:left">' + safeText(bootError).slice(0,2600) + '</pre><p style="font-size:12px;color:#64748b">رمز الصفحة: WATIN-ADMIN-BOOT-3</p></div>';
             };
             window.__watinRecordBootError = record;
-            window.__watinAppendNativeConsole = (message) => {
-                if (!document.getElementById('root')?.childElementCount) {
-                    record('ANDROID WEBVIEW CONSOLE\\n' + String(message || 'empty console message'));
-                }
-            };
             window.addEventListener('error', event => {
                 const target = event.target && event.target !== window ? event.target : null;
                 if (target) {
-                    record('RESOURCE ERROR\nTag: ' + (target.tagName || 'unknown') + '\nURL: ' + (target.src || target.href || target.currentSrc || '(مصدر غير متاح)'));
+                    // Only failed executable scripts can prevent the dashboard from booting.
+                    if (target.tagName === 'SCRIPT') {
+                        record('SCRIPT RESOURCE ERROR\nURL: ' + (target.src || target.currentSrc || '(inline script)'));
+                    }
                     return;
                 }
                 if (!document.getElementById('root')?.childElementCount) {
@@ -50,10 +47,12 @@
                     record('CONSOLE ERROR\n' + args.map(x => x?.stack || x?.message || String(x)).join(' | '));
                 }
             };
-            document.addEventListener('DOMContentLoaded', renderBootError);
+            // Wait for React to mount. Early warnings or noncritical resource failures must never cover the UI.
             window.setTimeout(() => {
-                if (!document.getElementById('root')?.childElementCount && !document.getElementById('root')?.dataset.watinReady) {
-                    record('BOOT TIMEOUT\nReact interface was not mounted after 15 seconds.');
+                const root = document.getElementById('root');
+                if (root && root.childElementCount === 0 && root.dataset.watinReady !== '1') {
+                    if (!bootError) record('BOOT TIMEOUT\\nReact did not mount within 15 seconds.');
+                    renderBootError();
                 }
             }, 15000);
         })();
