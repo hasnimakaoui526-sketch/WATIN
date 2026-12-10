@@ -2941,7 +2941,7 @@
         };
 
         const root = createRoot(document.getElementById('root'));
-        root.render(<App />);
+        root.render(<DashboardRenderBoundary key="app"><App /></DashboardRenderBoundary>);
         document.getElementById('root').dataset.watinReady = '1';
     </script>
 </body>
