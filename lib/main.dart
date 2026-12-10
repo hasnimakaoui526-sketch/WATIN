@@ -508,6 +508,16 @@ class _ChatWebViewPageState extends State<ChatWebViewPage> {
     }
   }
 
+  Future<void> _handleOpenAdminMessage(String message) async {
+    if (message != 'open') return;
+    try {
+      _clearNativeFirestoreSubscriptions();
+      await _controller.loadFlutterAsset('assets/html/admin.html');
+    } catch (error) {
+      debugPrint('WATIN admin page load failed: $error');
+    }
+  }
+
   Future<void> _setupWebView() async {
     _controller = WebViewController();
     await _controller.setJavaScriptMode(JavaScriptMode.unrestricted);
@@ -544,6 +554,12 @@ class _ChatWebViewPageState extends State<ChatWebViewPage> {
       'NativeFirebaseStore',
       onMessageReceived: (JavaScriptMessage message) {
         _handleNativeFirestoreMessage(message.message);
+      },
+    );
+    await _controller.addJavaScriptChannel(
+      'NativeOpenAdmin',
+      onMessageReceived: (JavaScriptMessage message) {
+        _handleOpenAdminMessage(message.message);
       },
     );
     await _controller.addJavaScriptChannel(
