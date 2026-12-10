@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import { build } from 'esbuild';
 
 const htmlPath = 'assets/html/admin.html';
-const html = await fs.readFile(htmlPath, 'utf8');
+let html = await fs.readFile(htmlPath, 'utf8');
 const opening = '<script type="text/babel" data-type="module">';
 const start = html.indexOf(opening);
 if (start < 0) throw new Error('Owner dashboard JSX entry script was not found.');
@@ -31,19 +31,30 @@ await build({
   legalComments: 'none'
 });
 
-let output = html.slice(0, start) +
+html = html.slice(0, start) +
   '<script src="admin.bundle.js"></script>' +
   html.slice(end + '</script>'.length);
 
-output = output
-  .replace(/<script type="importmap">[\\s\\S]*?<\\/script>\\s*/m, '')
-  .replace(/<script type="module">[\\s\\S]*?<\\/script>\\s*/m, '')
-  .replace(/<script src="https:\\/\\/unpkg\\.com\\/babeljs\\/standalone\\/babel\\.min\\.js"><\\/script>\\s*/m, '')
-  .replace(/<script src="https:\\/\\/unpkg\\.com\\/@babel\\/standalone\\/babel\\.min\\.js"><\\/script>\\s*/m, '')
-  .replace(/<script src="https:\\/\\/cdn\\.tailwindcss\\.com"><\\/script>\\s*/m, '');
+function removeScriptByOpening(source, scriptOpening) {
+  const scriptStart = source.indexOf(scriptOpening);
+  if (scriptStart < 0) return source;
+  const scriptEnd = source.indexOf('</script>', scriptStart);
+  if (scriptEnd < 0) throw new Error('Unclosed script block: ' + scriptOpening);
+  return source.slice(0, scriptStart) + source.slice(scriptEnd + '</script>'.length);
+}
 
-if (output.includes('text/babel') || output.includes('babel.min.js') || output.includes('type="importmap"')) {
+html = removeScriptByOpening(html, '<script type="importmap">');
+html = removeScriptByOpening(html, '<script type="module">');
+html = html.replace('    <script src="https://cdn.tailwindcss.com"></script>', '');
+html = html.replace('    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>', '');
+
+const fontLink = '    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">';
+if (html.includes(fontLink) && !html.includes('href="admin.css"')) {
+  html = html.replace(fontLink, fontLink + '\n    <link href="admin.css" rel="stylesheet">');
+}
+
+if (html.includes('text/babel') || html.includes('babel.min.js') || html.includes('type="importmap"')) {
   throw new Error('A runtime Babel/importmap dependency remains in admin.html.');
 }
-await fs.writeFile(htmlPath, output, 'utf8');
-console.log('Built offline owner dashboard bundle and replaced runtime Babel/ESM loading.');
+await fs.writeFile(htmlPath, html, 'utf8');
+console.log('Built offline owner dashboard bundle and local Tailwind CSS.');
