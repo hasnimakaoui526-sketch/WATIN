@@ -15,6 +15,14 @@ jobs:
     - name: Checkout code
       uses: actions/checkout@v4
 
+    - name: Setup Node
+      uses: actions/setup-node@v4
+      with:
+        node-version: '20'
+
+    - name: Build offline owner dashboard
+      run: npm install --no-package-lock --no-audit --no-fund && npm run build:admin
+
     - name: Setup Java
       uses: actions/setup-java@v4
       with:
