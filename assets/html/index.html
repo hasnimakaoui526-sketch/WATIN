@@ -5110,11 +5110,32 @@
                     const credential = loginTab === 'signup'
                         ? await nativeFirebaseAuth('signUp', email, password)
                         : await nativeFirebaseAuth('signIn', email, password);
+                    const isVerifiedOwner = loginTab === 'account' && credential.user.uid === 'HcIZNCaUM7S4daO6lJl92TptVg33';
                     const displayName = email.split('@')[0];
-                    setUser({ id: credential.user.uid, authUid: credential.user.uid, name: displayName, role: 'Registered', email: credential.user.email, avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + encodeURIComponent(displayName), status: 'available', joinedAt: Date.now() });
+                    setUser({
+                        id: credential.user.uid,
+                        authUid: credential.user.uid,
+                        name: isVerifiedOwner ? 'مالك التطبيق' : displayName,
+                        role: isVerifiedOwner ? 'SUPER_ADMIN' : 'Registered',
+                        email: credential.user.email,
+                        avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + encodeURIComponent(isVerifiedOwner ? 'WATIN-OWNER' : displayName),
+                        status: 'available',
+                        joinedAt: Date.now()
+                    });
                     setLoginModal(false);
                     setCurrentScreen('home');
-                    showToast(loginTab === 'signup' ? 'تم إنشاء الحساب بنجاح' : 'تم تسجيل الدخول بنجاح', 'success');
+                    if (isVerifiedOwner) {
+                        // دخول المالك عبر حساب Firebase الموثق يفتح لوحة المالك مباشرة دون كلمة مرور ثانية.
+                        const adminBridge = window.NativeOpenAdmin;
+                        if (adminBridge && typeof adminBridge.postMessage === 'function') {
+                            adminBridge.postMessage('open');
+                        } else {
+                            showToast('تعذر فتح لوحة المالك: قناة التطبيق غير متاحة', 'error');
+                        }
+                        showToast('مرحباً بك مالك تطبيق وَتِين 👑', 'success');
+                    } else {
+                        showToast(loginTab === 'signup' ? 'تم إنشاء الحساب بنجاح' : 'تم تسجيل الدخول بنجاح', 'success');
+                    }
                 } catch (error) {
                     const msg = error.code === 'auth/email-already-in-use' ? 'هذا البريد مسجل مسبقاً، اختر دخول حساب' : error.code === 'auth/weak-password' ? 'كلمة المرور ضعيفة' : error.code === 'auth/invalid-credential' ? 'البريد أو كلمة المرور غير صحيحة' : error.code === 'auth/operation-not-allowed' ? 'فعّل تسجيل البريد وكلمة المرور في Firebase Authentication' : (error.message || 'تعذر إكمال العملية');
                     showToast(msg, 'error');
@@ -5135,7 +5156,14 @@
                     setUser({ id: credential.user.uid, authUid: credential.user.uid, name: 'مالك التطبيق', role: 'SUPER_ADMIN', email: credential.user.email, avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=WATIN-OWNER', status: 'available', joinedAt: Date.now() });
                     setLoginModal(false);
                     setCurrentScreen('home');
-                    showToast("تم تسجيل دخول المالك", "success");
+                    // لا نطلب كلمة مرور أخرى: جلسة Firebase نفسها تمنح المالك دخول لوحة التحكم.
+                    const adminBridge = window.NativeOpenAdmin;
+                    if (adminBridge && typeof adminBridge.postMessage === 'function') {
+                        adminBridge.postMessage('open');
+                    } else {
+                        showToast('تعذر فتح لوحة المالك: قناة التطبيق غير متاحة', 'error');
+                    }
+                    showToast("مرحباً بك مالك تطبيق وَتِين 👑", "success");
                 } catch (error) {
                     showToast(error.code === 'auth/invalid-credential' ? "البريد أو كلمة المرور غير صحيحة" : (error.message || "تعذر تسجيل دخول المالك"), "error");
                 } finally {
