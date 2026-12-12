@@ -483,6 +483,11 @@
                 const roomId = colName.replace('messages_', '');
                 return collection(db, 'rooms', roomId, 'messages');
             }
+            // Private conversations are stored under support_chat/{conversationId}/messages.
+            if (colName.startsWith('private_chats_')) {
+                const chatId = colName.replace('private_chats_', '');
+                return collection(db, 'support_chat', chatId, 'messages');
+            }
             // حالة الغرفة
             if (colName.startsWith('room_state_')) {
                 const roomId = colName.replace('room_state_', '');
@@ -502,6 +507,11 @@
             if (colName.startsWith('messages_')) {
                 const roomId = colName.replace('messages_', '');
                 return doc(db, 'rooms', roomId, 'messages', String(docId));
+            }
+            // Match the main chat's private-message path exactly.
+            if (colName.startsWith('private_chats_')) {
+                const chatId = colName.replace('private_chats_', '');
+                return doc(db, 'support_chat', chatId, 'messages', String(docId));
             }
             if (colName.startsWith('room_state_')) {
                 const roomId = colName.replace('room_state_', '');
@@ -695,6 +705,7 @@
             const [sysHealth, setSysHealth] = useState(100);
             const [isReady, setIsReady] = useState(false);
             const [roomStates, setRoomStates] = useState({});
+            const [dashboardDataErrors, setDashboardDataErrors] = useState({});
 
             const [newRootAccount, setNewRootAccount] = useState({ username: '', password: '', roomQuotas: {} });
             const [rootAccountsList, setRootAccountsList] = useState([]);
@@ -735,6 +746,34 @@
             const monitorChatEndRef = useRef(null);
 
             const showToast = (msg, type) => { setToast({ msg, type, id: Date.now() }); };
+
+            // Keep failed Firebase listeners visible instead of silently showing empty sections.
+            const watchDashboardSnapshot = (label, reference, onNext, onError = null) => onSnapshot(
+                reference,
+                (snapshot) => {
+                    setDashboardDataErrors(current => {
+                        if (!Object.prototype.hasOwnProperty.call(current, label)) return current;
+                        const next = { ...current };
+                        delete next[label];
+                        return next;
+                    });
+                    try {
+                        onNext(snapshot);
+                    } catch (error) {
+                        console.error(`WATIN dashboard data handler failed [${label}]`, error);
+                        setDashboardDataErrors(current => ({ ...current, [label]: error?.message || String(error) }));
+                        if (onError) onError(error);
+                    }
+                },
+                (error) => {
+                    console.error(`WATIN dashboard listener failed [${label}]`, error);
+                    setDashboardDataErrors(current => ({
+                        ...current,
+                        [label]: `${error?.code || 'firestore/error'}: ${error?.message || String(error)}`
+                    }));
+                    if (onError) onError(error);
+                }
+            );
 
             const copyToClipboard = (text) => {
                 const el = document.createElement('textarea');
@@ -794,7 +833,7 @@
                 const unsubGlobalKill = () => { };
                 const unsubGuardian = () => { };
 
-                const unsubAdmin = onSnapshot(getDocRef('sys_config', 'admin_auth'), (snap) => {
+                const unsubAdmin = watchDashboardSnapshot('إعدادات المالك', getDocRef('sys_config', 'admin_auth'), (snap) => {
                     if (snap.exists()) {
                         const data = snap.data();
                         adminConfigRef.current = data; // تحديث الريف دائماً
@@ -808,19 +847,19 @@
                     // عدم إنشاء document تلقائياً لتجنب أخطاء الصلاحيات
                 }, (err) => console.warn('adminConfig fetch failed, using defaults:', err.code));
 
-                const unsubSup = onSnapshot(getDocRef('sys_config', 'supervisors'), (snap) => {
+                const unsubSup = watchDashboardSnapshot('المشرفون والصلاحيات', getDocRef('sys_config', 'supervisors'), (snap) => {
                     if (snap.exists()) setSupervisors(adminSafeObject(snap.data().list));
                 }, (err) => console.warn(err));
 
-                const unsubSet = onSnapshot(getDocRef('sys_config', 'settings'), (snap) => {
+                const unsubSet = watchDashboardSnapshot('إعدادات التطبيق', getDocRef('sys_config', 'settings'), (snap) => {
                     if (snap.exists()) setDownloadLink(snap.data().downloadLink || '');
                 }, (err) => console.warn(err));
 
-                const unsubCs = onSnapshot(getDocRef('sys_config', 'cs_auth'), (snap) => {
+                const unsubCs = watchDashboardSnapshot('مصادقة خدمة العملاء', getDocRef('sys_config', 'cs_auth'), (snap) => {
                     if (snap.exists()) setCsConfig({ memberPass: '1111', registeredPass: '2222', ...adminSafeObject(snap.data()) });
                 }, (err) => console.warn(err));
 
-                const unsubSections = onSnapshot(getColRef('sections'), (snap) => {
+                const unsubSections = watchDashboardSnapshot('الأقسام والغرف', getColRef('sections'), (snap) => {
                     // docId = Firestore document ID الحقيقي، id = الحقل الداخلي في البيانات
                     const allDocs = adminSafeList(snap.docs).map(d => ({ docId: d.id, ...adminSafeObject(d.data()) }));
 
@@ -843,43 +882,43 @@
                     })));
                 }, (err) => console.warn(err));
 
-                const unsubOnline = onSnapshot(getColRef('room_members'), (snap) => {
+                const unsubOnline = watchDashboardSnapshot('المستخدمون المتصلون', getColRef('room_members'), (snap) => {
                     setUsers(adminSafeList(snap.docs).map(d => ({ ...adminSafeObject(d.data()), id: d.id, isOnline: true })));
                     setSysHealth(100);
                 }, (err) => console.warn(err));
 
-                const unsubSaved = onSnapshot(getColRef('saved_members'), (snap) => {
+                const unsubSaved = watchDashboardSnapshot('الأعضاء المسجلون', getColRef('saved_members'), (snap) => {
                     setOfflineUsers(adminSafeList(snap.docs).map(d => ({ ...adminSafeObject(d.data()), id: d.id, isOnline: false })));
                 }, (err) => console.warn(err));
 
-                const unsubReports = onSnapshot(getColRef('reports'), (snap) => {
+                const unsubReports = watchDashboardSnapshot('البلاغات', getColRef('reports'), (snap) => {
                     let loadedReports = adminSafeList(snap.docs).map(d => ({ id: d.id, ...adminSafeObject(d.data()) }));
                     loadedReports.sort((a, b) => (b.time || 0) - (a.time || 0));
                     setReports(loadedReports.slice(0, 20));
                 }, (err) => console.warn(err));
 
                 const autoModRef = getDocRef('sys_config', 'automod');
-                const unsubAutoMod = onSnapshot(autoModRef, (snap) => {
+                const unsubAutoMod = watchDashboardSnapshot('قائمة الكلمات المحظورة', autoModRef, (snap) => {
                     if (snap.exists()) {
                         const words = snap.data().badWords;
                         setBadWords(Array.isArray(words) ? words.join('، ') : (typeof words === 'string' ? words : ''));
                     }
                 }, (err) => console.warn(err));
 
-                const unsubRoomStates = onSnapshot(getColRef('room_states'), (snap) => {
+                const unsubRoomStates = watchDashboardSnapshot('حالات الغرف', getColRef('room_states'), (snap) => {
                     const states = {};
                     adminSafeList(snap.docs).forEach(d => { states[d.id] = adminSafeObject(d.data()); });
                     setRoomStates(states);
                 }, (err) => console.warn(err));
 
-                const unsubRoots = onSnapshot(getColRef('root_accounts'), snap => {
+                const unsubRoots = watchDashboardSnapshot('حسابات الروت', getColRef('root_accounts'), snap => {
                     setRootAccountsList(adminSafeList(snap.docs).map(d => ({ id: d.id, ...adminSafeObject(d.data()) })));
                 }, err => console.warn(err));
 
                 const unsubLicenses = () => { }; // التطبيق مستقل - لا ترخيص خارجي
 
                 const qLogs = query(getColRef('audit_logs'), orderBy('timestamp', 'desc'), limit(50));
-                const unsubLogs = onSnapshot(qLogs, (snap) => {
+                const unsubLogs = watchDashboardSnapshot('سجل العمليات', qLogs, (snap) => {
                     setAuditLogs(adminSafeList(snap.docs).map(d => ({ id: d.id, ...adminSafeObject(d.data()) })));
                 }, (err) => console.warn(err));
 
@@ -914,7 +953,7 @@
             useEffect(() => {
                 if (!monitoringRoom) return;
                 const q = query(getColRef(`messages_${monitoringRoom.id}`), orderBy('timeFull', 'asc'), limitToLast(50));
-                const unsub = onSnapshot(q, snap => {
+                const unsub = watchDashboardSnapshot('رسائل المراقبة', q, snap => {
                     setMonitorMessages(adminSafeList(snap.docs).map(d => ({ id: d.id, ...adminSafeObject(d.data()) })));
                 }, (err) => console.warn(err));
                 return unsub;
@@ -931,8 +970,8 @@
                 const unsubs = [];
                 sections.flatMap(s => s.rooms || []).forEach(room => {
                     const q = query(getColRef(`messages_${room.id}`), orderBy('timeFull', 'desc'), limit(15));
-                    const unsub = onSnapshot(q, snap => {
-                        const msgs = snap.docs.map(d => ({ id: d.id, roomId: room.id, roomName: room.name, ...d.data() })).filter(m => m.type === 'image');
+                    const unsub = watchDashboardSnapshot('وسائط الغرف', q, snap => {
+                        const msgs = adminSafeList(snap.docs).map(d => ({ id: d.id, roomId: room.id, roomName: room.name, ...adminSafeObject(d.data()) })).filter(m => m.type === 'image');
                         setMediaItems(prev => {
                             const others = prev.filter(p => p.roomId !== room.id);
                             return [...others, ...msgs].sort((a, b) => b.timeFull - a.timeFull).slice(0, 50);
@@ -945,7 +984,7 @@
 
             useEffect(() => {
                 if (!viewRoomAccounts) return;
-                const unsubRoom = onSnapshot(getColRef(`room_accounts_${viewRoomAccounts.id}`), snap => {
+                const unsubRoom = watchDashboardSnapshot('حسابات الغرفة', getColRef(`room_accounts_${viewRoomAccounts.id}`), snap => {
                     const accs = adminSafeList(snap.docs).map(d => ({ id: d.id, ...adminSafeObject(d.data()), isGlobal: false }));
                     setRoomAccountsList(prev => {
                         const map = new Map(prev.map(p => [p.id, p]));
@@ -1727,7 +1766,7 @@
             }
 
             const NavItem = ({ id, icon: Icon, label }) => (
-                <button onClick={() => setActiveTab(id)} className={`flex items-center gap-2 px-4 py-2.5 rounded-xl transition-all font-bold text-sm whitespace-nowrap btn-press shrink-0 border ${activeTab === id ? 'bg-indigo-600 text-white border-indigo-600 shadow-md shadow-indigo-600/20' : 'text-slate-600 bg-white hover:bg-slate-50 border-slate-200 shadow-sm'}`}>
+                <button type="button" aria-current={activeTab === id ? 'page' : undefined} onClick={() => setActiveTab(id)} className={`flex items-center gap-2 px-4 py-2.5 rounded-xl transition-all font-bold text-sm whitespace-nowrap btn-press shrink-0 border ${activeTab === id ? 'bg-indigo-600 text-white border-indigo-600 shadow-md shadow-indigo-600/20' : 'text-slate-600 bg-white hover:bg-slate-50 border-slate-200 shadow-sm'}`}>
                     <Icon size={16} className={activeTab === id ? 'animate-pulse' : ''} />
                     <span>{label}</span>
                 </button>
@@ -1793,7 +1832,23 @@
                         </div>
                     </header>
 
-                    <main className="flex-1 overflow-y-auto p-4 md:p-8 custom-scrollbar relative z-10">
+                    <main className="flex-1 min-h-0 overflow-y-auto p-4 md:p-8 custom-scrollbar relative z-10" data-active-tab={activeTab}>
+                        {Object.keys(dashboardDataErrors).length > 0 && (
+                            <section role="alert" aria-live="polite" className="max-w-6xl mx-auto mb-5 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-amber-950 shadow-sm">
+                                <div className="flex items-start gap-3">
+                                    <AlertTriangle size={21} className="mt-0.5 shrink-0 text-amber-700" />
+                                    <div className="min-w-0 flex-1">
+                                        <h2 className="font-black">بعض بيانات لوحة التحكم لم تُحمّل</h2>
+                                        <p className="mt-1 text-sm">اللوحة نفسها تعمل، لكن توجد أخطاء اتصال أو صلاحيات في مصادر البيانات التالية:</p>
+                                        <ul className="mt-2 space-y-1 text-xs">
+                                            {Object.entries(dashboardDataErrors).map(([label, message]) => (
+                                                <li key={label} className="break-words"><strong>{label}:</strong> {message}</li>
+                                            ))}
+                                        </ul>
+                                    </div>
+                                </div>
+                            </section>
+                        )}
                         <DashboardRenderBoundary key={activeTab}>
 
                         {showNuclearMenu && (
