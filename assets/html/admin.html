@@ -672,6 +672,7 @@
         }
 
         const App = () => {
+            const OWNER_AUTH_UID = 'HcIZNCaUM7S4daO6lJl92TptVg33';
             const [firebaseUser, setFirebaseUser] = useState(null);
             const [isLoggedIn, setIsLoggedIn] = useState(false);
             const [loggedRole, setLoggedRole] = useState(null);
@@ -801,15 +802,12 @@
                 let active = true;
                 const initAuth = async () => {
                     try {
-                        let session = await nativeFirebaseAuth('getCurrentUser');
-                        if (!session.user) {
-                            session = await nativeFirebaseAuth('signInAnonymously');
-                        }
+                        const session = await nativeFirebaseAuth('getCurrentUser');
                         auth.currentUser = session.user || null;
                         if (active) {
                             setFirebaseUser(session.user || null);
-                            // إذا كانت جلسة Firebase المحفوظة تخص المالك، افتح لوحة التحكم مباشرة.
-                            if (session.user?.uid === 'HcIZNCaUM7S4daO6lJl92TptVg33') {
+                            // The existing Firebase owner session is the only credential required here.
+                            if (session.user?.uid === OWNER_AUTH_UID) {
                                 setLoggedRole('SUPER_ADMIN');
                                 setIsLoggedIn(true);
                             }
@@ -827,7 +825,7 @@
 
             // --- 🚀 جلب البيانات - تطبيق مستقل بالكامل 🚀 ---
             useEffect(() => {
-                if (!isReady) return; // لا نحتاج firebaseUser - التطبيق مستقل وFirestore مفتوح
+                if (!isReady || firebaseUser?.uid !== OWNER_AUTH_UID) return;
 
                 // التطبيق مستقل - لا يوجد نظام مركزي خارجي
                 const unsubGlobalKill = () => { };
@@ -1691,39 +1689,24 @@
                 );
             }
 
-            // 2. شاشة تسجيل الدخول (يستطيع المالك الوصول لها حتى لو النظام مدمر ليتمكن من الدخول)
-            if (!isLoggedIn) {
+            // لوحة المالك لا تطلب كلمة مرور ثانية؛ الوصول مبني على جلسة Firebase الموثقة.
+            if (!isLoggedIn || firebaseUser?.uid !== OWNER_AUTH_UID || loggedRole !== 'SUPER_ADMIN') {
                 return (
-                    <div className="flex h-[100dvh] items-center justify-center bg-slate-900 px-4 py-4 relative overflow-hidden font-sans" dir="rtl">
-                        <div className="absolute top-[-10%] left-[-10%] w-96 h-96 bg-indigo-600/30 rounded-full blur-[100px] animate-pulse pointer-events-none"></div>
-                        <div className="absolute bottom-[-10%] right-[-10%] w-96 h-96 bg-purple-600/30 rounded-full blur-[100px] animate-pulse pointer-events-none" style={{ animationDelay: '1s' }}></div>
-
-                        {toast && <Toast message={toast.msg} type={toast.type} />}
-
-                        <div className="glass-panel p-6 rounded-[2.5rem] shadow-2xl w-full max-w-md text-center bg-slate-900/60 border border-white/10 backdrop-blur-2xl relative z-10 dialog-zoom-in smooth-anim overflow-y-auto max-h-[96vh]">
-                            <Crown size={44} className={`mx-auto mb-3 drop-shadow-xl transition-all duration-500 ${loginType === 'SUPER_ADMIN' ? 'text-amber-400 scale-110' : 'text-blue-400 scale-90'}`} />
-                            <h2 className="text-2xl font-black text-white mb-1 tracking-wide">إدارة {displayAppName}</h2>
-                            <p className="text-slate-400 text-xs mb-4 font-bold">{isCentralOwnerApp ? 'نسخة الإدارة المركزية (المالك)' : 'نظام الإدارة الخاص بك'}</p>
-
-                            <div className="flex bg-slate-900/60 rounded-xl mb-4 p-1 border border-slate-700/50 shadow-inner">
-                                <button onClick={() => setLoginType('SUPER_ADMIN')} type="button" className={`flex-1 py-2 text-sm font-extrabold rounded-lg transition-all duration-300 ${loginType === 'SUPER_ADMIN' ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-lg shadow-orange-500/20' : 'text-slate-500 hover:text-white'}`}>{isCentralOwnerApp ? 'دخول المالك' : 'دخول المدير'}</button>
-                                <button onClick={() => setLoginType('SUPERVISOR')} type="button" className={`flex-1 py-2 text-sm font-extrabold rounded-lg transition-all duration-300 ${loginType === 'SUPERVISOR' ? 'bg-gradient-to-r from-blue-500 to-indigo-600 text-white shadow-lg shadow-indigo-500/20' : 'text-slate-500 hover:text-white'}`}>دخول المشرفين</button>
-                            </div>
-
-                            <form onSubmit={handleLogin} className="space-y-3 relative z-50">
-                                <div className="relative">
-                                    <User className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-500" size={18} />
-                                    <input type={loginType === 'SUPER_ADMIN' ? "email" : "text"} autoComplete={loginType === 'SUPER_ADMIN' ? "username" : "off"} inputMode={loginType === 'SUPER_ADMIN' ? "email" : "text"} placeholder={loginType === 'SUPER_ADMIN' ? "البريد الإلكتروني للمالك" : "اسم المشرف"} value={loginData.username} onChange={e => setLoginData({ ...loginData, username: e.target.value })} className="w-full p-3.5 pr-12 bg-slate-900/80 border border-slate-700 text-white rounded-2xl font-bold outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition-all placeholder-slate-600" dir="ltr" required />
-                                </div>
-                                <div className="relative">
-                                    <Key className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-500" size={18} />
-                                    <input type="password" placeholder="رمز الدخول السري" value={loginData.password} onChange={e => setLoginData({ ...loginData, password: e.target.value })} className="w-full p-3.5 pr-12 bg-slate-900/80 border border-slate-700 text-white rounded-2xl font-bold outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition-all font-mono placeholder-slate-600" dir="ltr" />
-                                </div>
-                                <button type="submit" disabled={isLoading} className={`w-full text-white font-black py-3.5 rounded-2xl shadow-xl transition-all active:scale-[0.97] flex justify-center items-center gap-2 relative z-50 btn-press ${isLoading ? 'bg-slate-600 cursor-not-allowed opacity-80' : (loginType === 'SUPER_ADMIN' ? 'bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-600 hover:to-orange-700 shadow-orange-500/30' : 'bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 shadow-indigo-500/30')}`}>
-                                    {isLoading ? <Loader2 size={20} className="animate-spin" /> : <ShieldCheck size={20} />}
-                                    {isLoading ? 'جاري التحقق...' : 'تأكيد الدخول'}
-                                </button>
-                            </form>
+                    <div className="min-h-[100dvh] bg-slate-950 text-white flex items-center justify-center p-6" dir="rtl">
+                        <div className="w-full max-w-sm rounded-3xl border border-amber-400/30 bg-slate-900 p-7 text-center shadow-2xl">
+                            <ShieldCheck size={48} className="mx-auto mb-4 text-amber-400" />
+                            <h2 className="text-xl font-black mb-2">لوحة المالك محمية</h2>
+                            <p className="text-sm leading-7 text-slate-300">يجب فتح هذه اللوحة من حساب مالك وَتِين الموثّق داخل التطبيق. لا يوجد تسجيل دخول أو كلمة مرور إضافية هنا.</p>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    const bridge = window.NativeOpenAdmin;
+                                    if (bridge && typeof bridge.postMessage === 'function') bridge.postMessage('close');
+                                }}
+                                className="mt-6 w-full rounded-xl bg-amber-500 px-5 py-3 font-black text-slate-950 flex items-center justify-center gap-2"
+                            >
+                                <Home size={18} /> العودة إلى وَتِين
+                            </button>
                         </div>
                     </div>
                 );
@@ -1808,7 +1791,27 @@
                                     <div className={`w-2 h-2 rounded-full ${sysHealth > 50 ? 'bg-emerald-500 animate-pulse' : 'bg-red-500'}`}></div>
                                     <span className="text-[10px] font-bold text-slate-600">النظام متصل ({sysHealth}%)</span>
                                 </div>
-                                <button onClick={async () => { try { await nativeFirebaseAuth('signOut'); } catch (e) { console.warn('Admin sign-out failed:', e); } setIsLoggedIn(false); setLoggedRole(null); setFirebaseUser(null); window.location.reload(); }} className="p-2 text-rose-500 bg-rose-50 hover:bg-rose-100 rounded-xl transition-colors btn-press flex items-center gap-2 border border-rose-100 shadow-sm" title="خروج من الإدارة">
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        const bridge = window.NativeOpenAdmin;
+                                        if (bridge && typeof bridge.postMessage === 'function') bridge.postMessage('close');
+                                    }}
+                                    className="p-2 text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors btn-press flex items-center gap-2 border border-slate-200 shadow-sm"
+                                    title="العودة إلى التطبيق"
+                                >
+                                    <Home size={18} />
+                                    <span className="hidden md:inline text-sm font-bold">عودة للتطبيق</span>
+                                </button>
+                                <button onClick={async () => {
+                                    try { await nativeFirebaseAuth('signOut'); }
+                                    catch (e) { console.warn('Admin sign-out failed:', e); }
+                                    setIsLoggedIn(false);
+                                    setLoggedRole(null);
+                                    setFirebaseUser(null);
+                                    const bridge = window.NativeOpenAdmin;
+                                    if (bridge && typeof bridge.postMessage === 'function') bridge.postMessage('close');
+                                }} className="p-2 text-rose-500 bg-rose-50 hover:bg-rose-100 rounded-xl transition-colors btn-press flex items-center gap-2 border border-rose-100 shadow-sm" title="تسجيل الخروج">
                                     <LogOut size={18} />
                                     <span className="hidden md:inline text-sm font-bold">خروج</span>
                                 </button>
