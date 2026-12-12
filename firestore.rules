@@ -152,8 +152,12 @@ service cloud.firestore {
       }
     }
 
+    // Owner fallback: the authenticated owner must be able to inspect and repair
+    // legacy or newly added dashboard collections without weakening other user rules.
+    // Firestore combines matching allow statements with OR; non-owner access remains
+    // governed only by the explicit collection rules above.
     match /{document=**} {
-      allow read, write: if false;
+      allow read, write: if isAppAdmin();
     }
   }
 }

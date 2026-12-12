@@ -44,6 +44,20 @@ assert.ok(jsx.includes('<DashboardRenderBoundary key={activeTab}>'), 'Each dashb
 assert.ok(jsx.includes('<DashboardRenderBoundary key="app"><App /></DashboardRenderBoundary>'), 'The whole dashboard must have a root render boundary.');
 assert.ok(jsx.includes('min-h-0 overflow-y-auto'), 'The phone dashboard content area must be allowed to scroll inside the flex layout.');
 
+const roomsTabStart = jsx.indexOf("{activeTab === 'rooms'");
+const rootsTabStart = jsx.indexOf("{activeTab === 'roots'", roomsTabStart);
+assert.ok(roomsTabStart >= 0 && rootsTabStart > roomsTabStart, 'The room-management tab source must be present.');
+const roomsTabSource = jsx.slice(roomsTabStart, rootsTabStart);
+assert.ok(!roomsTabSource.includes('<div key={section.id} className="bg-slate-50/50'), 'The orphaned hidden section template must not reference an out-of-scope section variable.');
+assert.ok(!roomsTabSource.includes('لا توجد أقسام أو غرف حالياً'), 'The obsolete duplicate section renderer must be removed.');
+
+assert.ok(indexPage.includes('const loadOwnerProfile = async (authUser) =>'), 'The owner profile loader must restore persisted profile data.');
+assert.ok(indexPage.includes("rankTitle: 'مالك التطبيق'"), 'The owner rank title must be fixed and independent from the editable display name.');
+assert.ok(indexPage.includes("if (key === 'name' && !normalizedValue)"), 'Profile-name updates must reject blank names.');
+assert.ok(indexPage.includes('تعذر حفظ الاسم: انشر قواعد Firestore المحدثة أولاً'), 'Profile-name write failures must report the Firestore rules requirement.');
+assert.ok(indexPage.includes('liveProfileUser.rankTitle === \'مالك التطبيق\''), 'The owner rank must appear in the profile.');
+assert.ok(rules.includes('allow read, write: if isAppAdmin();'), 'Owner-only fallback rules must cover all legacy dashboard collections.');
+
 for (const collection of ['root_accounts', 'audit_logs', 'reports', 'room_states', 'room_games', 'support_chat']) {
   assert.ok(rules.includes(`match /${collection}/`) || (collection === 'support_chat' && rules.includes('match /support_chat/{convId}')), `Missing Firestore rule for ${collection}.`);
 }

@@ -2287,15 +2287,26 @@
 
         const updateProfileDataModal = async (key, value) => {
             if (!viewProfileUser || viewProfileUser.id !== currentUser.id) return;
+            const normalizedValue = key === 'name' ? String(value ?? '').trim() : value;
+            if (key === 'name' && !normalizedValue) {
+                showToast('الاسم لا يمكن أن يكون فارغاً', 'error');
+                return;
+            }
+            const isOwnerProfile = currentUser.isOwner === true;
+            const profilePatch = { [key]: normalizedValue, updatedAt: Date.now() };
+            if (isOwnerProfile) Object.assign(profilePatch, { role: 'SUPER_ADMIN', rankTitle: 'مالك التطبيق', isOwner: true });
             try {
-                if (currentUser.role === 'Registered' || currentUser.role === 'SUPER_ADMIN' || currentUser.role === 'Sales' || currentUser.isVip) {
-                    await setDoc(getDocRef('saved_members', currentUser.id), { [key]: value }, { merge: true });
+                if (!isOwnerProfile && (currentUser.role === 'Registered' || currentUser.role === 'SUPER_ADMIN' || currentUser.role === 'Sales' || currentUser.isVip)) {
+                    await setDoc(getDocRef('saved_members', currentUser.id), profilePatch, { merge: true });
                 }
-                await setDoc(getDocRef('room_members', currentUser.authUid || currentUser.id), { [key]: value }, { merge: true });
-                setViewProfileUser(prev => ({...prev, [key]: value}));
-                if(onUpdateUser) onUpdateUser({...currentUser, [key]: value});
+                await setDoc(getDocRef('room_members', currentUser.authUid || currentUser.id), profilePatch, { merge: true });
+                setViewProfileUser(prev => ({ ...prev, [key]: normalizedValue, ...(isOwnerProfile ? { role: 'SUPER_ADMIN', rankTitle: 'مالك التطبيق', isOwner: true } : {}) }));
+                if (onUpdateUser) onUpdateUser({ ...currentUser, [key]: normalizedValue, ...(isOwnerProfile ? { role: 'SUPER_ADMIN', rankTitle: 'مالك التطبيق', isOwner: true } : {}) });
                 showToast("تم الحفظ بنجاح", "success");
-            } catch(e) { showToast("حدث خطأ أثناء الحفظ", "error"); }
+            } catch (error) {
+                console.error('WATIN profile modal update failed:', error);
+                showToast(error?.code === 'permission-denied' ? 'تعذر حفظ الاسم: انشر قواعد Firestore المحدثة أولاً' : 'حدث خطأ أثناء الحفظ', 'error');
+            }
         };
 
         const deletePhotoModal = async (index) => {
@@ -3736,7 +3747,7 @@
                                               borderColor: (activeMenuUser.customNameColor && activeMenuUser.customNameColor !== 'inherit') ? activeMenuUser.customNameColor : '#4b5563',
                                               backgroundColor: (activeMenuUser.customNameColor && activeMenuUser.customNameColor !== 'inherit') ? `${activeMenuUser.customNameColor}15` : '#374151'
                                           }}>
-                                        {activeMenuUser.role === 'Root' ? 'روت 🛡️' : activeMenuUser.role === 'Master' ? 'ماستر 👑' : activeMenuUser.role === 'Registered' ? 'مشرف 🌟' : activeMenuUser.role === 'SUPER_ADMIN' ? 'مدير عام 👑' : activeMenuUser.role === 'Guest' ? 'زائر 👤' : 'عضو 🔹'}
+                                        {activeMenuUser.role === 'Root' ? 'روت 🛡️' : activeMenuUser.role === 'Master' ? 'ماستر 👑' : activeMenuUser.role === 'Registered' ? 'مشرف 🌟' : activeMenuUser.role === 'SUPER_ADMIN' ? `${activeMenuUser.rankTitle || (activeMenuUser.isOwner ? "مالك التطبيق" : "مدير عام")} 👑` : activeMenuUser.role === 'Guest' ? 'زائر 👤' : 'عضو 🔹'}
                                     </span>
                                 </div>
                                 <button onClick={() => setActiveMenuUser(null)} className="text-gray-400 hover:text-white p-1.5 bg-white/5 rounded-md transition-colors"><X size={18}/></button>
@@ -3832,6 +3843,12 @@
                                 <h1 onClick={() => { if(liveProfileUser.id === currentUser.id) openConfirmDialog('تعديل الاسم', 'أدخل الاسم الجديد:', val => updateProfileDataModal('name', val), true, liveProfileUser.name, 'الاسم'); }} className={`z-10 mt-4 text-white text-[22px] font-bold tracking-widest drop-shadow-lg transition-colors flex items-center gap-2 ${liveProfileUser.id === currentUser.id ? 'cursor-pointer hover:text-blue-300' : ''}`} style={{ wordSpacing: '5px' }}>
                                     {liveProfileUser.name} {liveProfileUser.id === currentUser.id && <Edit2 size={16} className="opacity-50" />}
                                 </h1>
+
+                                {(liveProfileUser.isOwner || liveProfileUser.rankTitle === 'مالك التطبيق') && (
+                                    <div className="z-10 mt-2 inline-flex items-center gap-1.5 rounded-full border border-amber-300/60 bg-amber-400/15 px-3 py-1 text-xs font-black text-amber-200 shadow-lg">
+                                        <Crown size={14} className="fill-amber-300" /> مالك التطبيق
+                                    </div>
+                                )}
 
                                 {/* شريط المستوى */}
                                 <div className="z-10 w-9/12 mt-4">
@@ -4820,16 +4837,68 @@
         const handleFilterClick = (filter) => { setActiveFilter(filter); };
         const openConfirmDialog = (title, desc, onConfirm, needsInput = false, defaultInput = "", inputLabel = "", needsReason = false) => { setActionDialog({ title, desc, onConfirm, needsInput, inputValue: defaultInput, inputLabel, needsReason, inputReason: "" }); };
 
+        const loadOwnerProfile = async (authUser) => {
+            const uid = authUser?.uid;
+            if (uid !== OWNER_AUTH_UID) throw new Error('رفض تحميل ملف غير المالك');
+            let storedProfile = {};
+            try {
+                const profileSnap = await getDoc(getDocRef('room_members', uid));
+                if (profileSnap.exists()) storedProfile = profileSnap.data() || {};
+            } catch (error) {
+                console.warn('Owner profile read failed; using safe defaults:', error?.code || error?.message);
+            }
+
+            const ownerProfile = {
+                ...storedProfile,
+                id: uid,
+                authUid: uid,
+                name: typeof storedProfile.name === 'string' && storedProfile.name.trim()
+                    ? storedProfile.name.trim()
+                    : 'مالك التطبيق',
+                role: 'SUPER_ADMIN',
+                rankTitle: 'مالك التطبيق',
+                isOwner: true,
+                email: authUser.email || storedProfile.email || 'hasnimakaoui526@gmail.com',
+                avatar: storedProfile.avatar || 'https://api.dicebear.com/7.x/avataaars/svg?seed=WATIN-OWNER',
+                status: storedProfile.status || 'available',
+                joinedAt: storedProfile.joinedAt || Date.now()
+            };
+
+            // Persist the protected owner rank separately from the editable display name.
+            try {
+                await setDoc(getDocRef('room_members', uid), {
+                    role: 'SUPER_ADMIN',
+                    rankTitle: 'مالك التطبيق',
+                    isOwner: true,
+                    email: ownerProfile.email
+                }, { merge: true });
+            } catch (error) {
+                console.warn('Owner rank sync requires published Firestore rules:', error?.code || error?.message);
+            }
+            return ownerProfile;
+        };
+
         const handleUpdateProfileApp = async (key, value) => {
             if (!user) return;
+            const normalizedValue = key === 'name' ? String(value ?? '').trim() : value;
+            if (key === 'name' && !normalizedValue) {
+                showToast('الاسم لا يمكن أن يكون فارغاً', 'error');
+                return;
+            }
+            const isOwner = user.isOwner === true || user.id === OWNER_AUTH_UID;
+            const profilePatch = { [key]: normalizedValue, updatedAt: Date.now() };
+            if (isOwner) Object.assign(profilePatch, { role: 'SUPER_ADMIN', rankTitle: 'مالك التطبيق', isOwner: true });
             try {
-                if (user.role === 'Registered' || user.role === 'SUPER_ADMIN' || user.role === 'Sales' || user.isVip) {
-                    await setDoc(getDocRef('saved_members', user.id), { [key]: value }, { merge: true });
+                if (!isOwner && (user.role === 'Registered' || user.role === 'SUPER_ADMIN' || user.role === 'Sales' || user.isVip)) {
+                    await setDoc(getDocRef('saved_members', user.id), profilePatch, { merge: true });
                 }
-                await setDoc(getDocRef('room_members', user.authUid || user.id), { [key]: value }, { merge: true });
-                setUser(prev => ({...prev, [key]: value}));
+                await setDoc(getDocRef('room_members', user.authUid || user.id), profilePatch, { merge: true });
+                setUser(prev => ({ ...prev, [key]: normalizedValue, ...(isOwner ? { role: 'SUPER_ADMIN', rankTitle: 'مالك التطبيق', isOwner: true } : {}) }));
                 showToast("تم التحديث بنجاح ✨", "success");
-            } catch(e) { showToast("حدث خطأ أثناء الحفظ", "error"); }
+            } catch (error) {
+                console.error('WATIN profile update failed:', error);
+                showToast(error?.code === 'permission-denied' ? 'تعذر الحفظ: انشر قواعد Firestore المحدثة أولاً' : 'حدث خطأ أثناء الحفظ', 'error');
+            }
         };
 
         const handleDeletePhotoApp = async (index) => {
@@ -4856,7 +4925,7 @@
                     const owner = session.user;
                     if (!active || !owner?.uid) return;
                     if (owner.uid === 'HcIZNCaUM7S4daO6lJl92TptVg33') {
-                        setUser({ id: owner.uid, authUid: owner.uid, name: 'مالك التطبيق', role: 'SUPER_ADMIN', email: owner.email || 'hasnimakaoui526@gmail.com', avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=WATIN-OWNER', status: 'available', joinedAt: Date.now() });
+                        setUser(await loadOwnerProfile(owner));
                         setLoginModal(false);
                         setCurrentScreen('home');
                         // تبقى واجهة المحادثة هي الشاشة الافتراضية؛ يفتح المالك لوحة الإدارة من أيقونتها العلوية فقط.
@@ -5118,16 +5187,20 @@
                         : await nativeFirebaseAuth('signIn', email, password);
                     const isVerifiedOwner = loginTab === 'account' && credential.user.uid === 'HcIZNCaUM7S4daO6lJl92TptVg33';
                     const displayName = email.split('@')[0];
-                    setUser({
-                        id: credential.user.uid,
-                        authUid: credential.user.uid,
-                        name: isVerifiedOwner ? 'مالك التطبيق' : displayName,
-                        role: isVerifiedOwner ? 'SUPER_ADMIN' : 'Registered',
-                        email: credential.user.email,
-                        avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + encodeURIComponent(isVerifiedOwner ? 'WATIN-OWNER' : displayName),
-                        status: 'available',
-                        joinedAt: Date.now()
-                    });
+                    if (isVerifiedOwner) {
+                        setUser(await loadOwnerProfile(credential.user));
+                    } else {
+                        setUser({
+                            id: credential.user.uid,
+                            authUid: credential.user.uid,
+                            name: displayName,
+                            role: 'Registered',
+                            email: credential.user.email,
+                            avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=' + encodeURIComponent(displayName),
+                            status: 'available',
+                            joinedAt: Date.now()
+                        });
+                    }
                     setLoginModal(false);
                     setCurrentScreen('home');
                     if (isVerifiedOwner) {
@@ -5152,7 +5225,7 @@
                         await nativeFirebaseAuth('signOut');
                         throw new Error("هذا الحساب ليس حساب مالك التطبيق");
                     }
-                    setUser({ id: credential.user.uid, authUid: credential.user.uid, name: 'مالك التطبيق', role: 'SUPER_ADMIN', email: credential.user.email, avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=WATIN-OWNER', status: 'available', joinedAt: Date.now() });
+                    setUser(await loadOwnerProfile(credential.user));
                     setLoginModal(false);
                     setCurrentScreen('home');
                     // تبقى الجلسة موثقة؛ افتح لوحة المالك لاحقاً من الأيقونة العلوية بلا كلمة مرور إضافية.
