@@ -86,5 +86,8 @@ assert.ok(dashboard.includes("bridge.postMessage('close')"), 'The owner dashboar
 assert.ok(nativeHost.includes("currentUser?.uid != _ownerAuthUid"), 'Android must independently reject non-owner dashboard navigation.');
 assert.ok(nativeHost.includes("if (message == 'close')"), 'Android must support returning from the owner dashboard to the app.');
 assert.ok(nativeHost.includes("if (_isAdminPage)"), 'Android Back must return to the app when the owner dashboard is open.');
+assert.ok(nativeHost.includes("await FirebaseAuth.instance.authStateChanges().first"), 'The native bridge must wait for Firebase Auth session restoration before owner dashboard access.');
+assert.ok(nativeHost.includes("await currentUser!.getIdToken(true)"), 'The owner dashboard must refresh the owner ID token before Firestore listeners start.');
+assert.ok(nativeHost.includes("await ownerSession!.getIdToken()"), 'Native dashboard Firestore requests must verify the restored owner session before each operation.');
 
 console.log(`Owner dashboard verification passed: ${navIds.length} dashboard tabs, owner-only top-bar entry, session-only access, safe return navigation, render guards, Firebase paths, and Firestore rules.`);
