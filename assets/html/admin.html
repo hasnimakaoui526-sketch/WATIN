@@ -483,11 +483,6 @@
                 const roomId = colName.replace('messages_', '');
                 return collection(db, 'rooms', roomId, 'messages');
             }
-            // Private conversations are stored under support_chat/{conversationId}/messages.
-            if (colName.startsWith('private_chats_')) {
-                const chatId = colName.replace('private_chats_', '');
-                return collection(db, 'support_chat', chatId, 'messages');
-            }
             // حالة الغرفة
             if (colName.startsWith('room_state_')) {
                 const roomId = colName.replace('room_state_', '');
@@ -507,11 +502,6 @@
             if (colName.startsWith('messages_')) {
                 const roomId = colName.replace('messages_', '');
                 return doc(db, 'rooms', roomId, 'messages', String(docId));
-            }
-            // Match the main chat's private-message path exactly.
-            if (colName.startsWith('private_chats_')) {
-                const chatId = colName.replace('private_chats_', '');
-                return doc(db, 'support_chat', chatId, 'messages', String(docId));
             }
             if (colName.startsWith('room_state_')) {
                 const roomId = colName.replace('room_state_', '');
@@ -672,7 +662,6 @@
         }
 
         const App = () => {
-            const OWNER_AUTH_UID = 'HcIZNCaUM7S4daO6lJl92TptVg33';
             const [firebaseUser, setFirebaseUser] = useState(null);
             const [isLoggedIn, setIsLoggedIn] = useState(false);
             const [loggedRole, setLoggedRole] = useState(null);
@@ -706,7 +695,6 @@
             const [sysHealth, setSysHealth] = useState(100);
             const [isReady, setIsReady] = useState(false);
             const [roomStates, setRoomStates] = useState({});
-            const [dashboardDataErrors, setDashboardDataErrors] = useState({});
 
             const [newRootAccount, setNewRootAccount] = useState({ username: '', password: '', roomQuotas: {} });
             const [rootAccountsList, setRootAccountsList] = useState([]);
@@ -748,34 +736,6 @@
 
             const showToast = (msg, type) => { setToast({ msg, type, id: Date.now() }); };
 
-            // Keep failed Firebase listeners visible instead of silently showing empty sections.
-            const watchDashboardSnapshot = (label, reference, onNext, onError = null) => onSnapshot(
-                reference,
-                (snapshot) => {
-                    setDashboardDataErrors(current => {
-                        if (!Object.prototype.hasOwnProperty.call(current, label)) return current;
-                        const next = { ...current };
-                        delete next[label];
-                        return next;
-                    });
-                    try {
-                        onNext(snapshot);
-                    } catch (error) {
-                        console.error(`WATIN dashboard data handler failed [${label}]`, error);
-                        setDashboardDataErrors(current => ({ ...current, [label]: error?.message || String(error) }));
-                        if (onError) onError(error);
-                    }
-                },
-                (error) => {
-                    console.error(`WATIN dashboard listener failed [${label}]`, error);
-                    setDashboardDataErrors(current => ({
-                        ...current,
-                        [label]: `${error?.code || 'firestore/error'}: ${error?.message || String(error)}`
-                    }));
-                    if (onError) onError(error);
-                }
-            );
-
             const copyToClipboard = (text) => {
                 const el = document.createElement('textarea');
                 el.value = text;
@@ -802,12 +762,15 @@
                 let active = true;
                 const initAuth = async () => {
                     try {
-                        const session = await nativeFirebaseAuth('getCurrentUser');
+                        let session = await nativeFirebaseAuth('getCurrentUser');
+                        if (!session.user) {
+                            session = await nativeFirebaseAuth('signInAnonymously');
+                        }
                         auth.currentUser = session.user || null;
                         if (active) {
                             setFirebaseUser(session.user || null);
-                            // The existing Firebase owner session is the only credential required here.
-                            if (session.user?.uid === OWNER_AUTH_UID) {
+                            // إذا كانت جلسة Firebase المحفوظة تخص المالك، افتح لوحة التحكم مباشرة.
+                            if (session.user?.uid === 'HcIZNCaUM7S4daO6lJl92TptVg33') {
                                 setLoggedRole('SUPER_ADMIN');
                                 setIsLoggedIn(true);
                             }
@@ -825,13 +788,13 @@
 
             // --- 🚀 جلب البيانات - تطبيق مستقل بالكامل 🚀 ---
             useEffect(() => {
-                if (!isReady || firebaseUser?.uid !== OWNER_AUTH_UID) return;
+                if (!isReady) return; // لا نحتاج firebaseUser - التطبيق مستقل وFirestore مفتوح
 
                 // التطبيق مستقل - لا يوجد نظام مركزي خارجي
                 const unsubGlobalKill = () => { };
                 const unsubGuardian = () => { };
 
-                const unsubAdmin = watchDashboardSnapshot('إعدادات المالك', getDocRef('sys_config', 'admin_auth'), (snap) => {
+                const unsubAdmin = onSnapshot(getDocRef('sys_config', 'admin_auth'), (snap) => {
                     if (snap.exists()) {
                         const data = snap.data();
                         adminConfigRef.current = data; // تحديث الريف دائماً
@@ -845,19 +808,19 @@
                     // عدم إنشاء document تلقائياً لتجنب أخطاء الصلاحيات
                 }, (err) => console.warn('adminConfig fetch failed, using defaults:', err.code));
 
-                const unsubSup = watchDashboardSnapshot('المشرفون والصلاحيات', getDocRef('sys_config', 'supervisors'), (snap) => {
+                const unsubSup = onSnapshot(getDocRef('sys_config', 'supervisors'), (snap) => {
                     if (snap.exists()) setSupervisors(adminSafeObject(snap.data().list));
                 }, (err) => console.warn(err));
 
-                const unsubSet = watchDashboardSnapshot('إعدادات التطبيق', getDocRef('sys_config', 'settings'), (snap) => {
+                const unsubSet = onSnapshot(getDocRef('sys_config', 'settings'), (snap) => {
                     if (snap.exists()) setDownloadLink(snap.data().downloadLink || '');
                 }, (err) => console.warn(err));
 
-                const unsubCs = watchDashboardSnapshot('مصادقة خدمة العملاء', getDocRef('sys_config', 'cs_auth'), (snap) => {
+                const unsubCs = onSnapshot(getDocRef('sys_config', 'cs_auth'), (snap) => {
                     if (snap.exists()) setCsConfig({ memberPass: '1111', registeredPass: '2222', ...adminSafeObject(snap.data()) });
                 }, (err) => console.warn(err));
 
-                const unsubSections = watchDashboardSnapshot('الأقسام والغرف', getColRef('sections'), (snap) => {
+                const unsubSections = onSnapshot(getColRef('sections'), (snap) => {
                     // docId = Firestore document ID الحقيقي، id = الحقل الداخلي في البيانات
                     const allDocs = adminSafeList(snap.docs).map(d => ({ docId: d.id, ...adminSafeObject(d.data()) }));
 
@@ -880,43 +843,43 @@
                     })));
                 }, (err) => console.warn(err));
 
-                const unsubOnline = watchDashboardSnapshot('المستخدمون المتصلون', getColRef('room_members'), (snap) => {
+                const unsubOnline = onSnapshot(getColRef('room_members'), (snap) => {
                     setUsers(adminSafeList(snap.docs).map(d => ({ ...adminSafeObject(d.data()), id: d.id, isOnline: true })));
                     setSysHealth(100);
                 }, (err) => console.warn(err));
 
-                const unsubSaved = watchDashboardSnapshot('الأعضاء المسجلون', getColRef('saved_members'), (snap) => {
+                const unsubSaved = onSnapshot(getColRef('saved_members'), (snap) => {
                     setOfflineUsers(adminSafeList(snap.docs).map(d => ({ ...adminSafeObject(d.data()), id: d.id, isOnline: false })));
                 }, (err) => console.warn(err));
 
-                const unsubReports = watchDashboardSnapshot('البلاغات', getColRef('reports'), (snap) => {
+                const unsubReports = onSnapshot(getColRef('reports'), (snap) => {
                     let loadedReports = adminSafeList(snap.docs).map(d => ({ id: d.id, ...adminSafeObject(d.data()) }));
                     loadedReports.sort((a, b) => (b.time || 0) - (a.time || 0));
                     setReports(loadedReports.slice(0, 20));
                 }, (err) => console.warn(err));
 
                 const autoModRef = getDocRef('sys_config', 'automod');
-                const unsubAutoMod = watchDashboardSnapshot('قائمة الكلمات المحظورة', autoModRef, (snap) => {
+                const unsubAutoMod = onSnapshot(autoModRef, (snap) => {
                     if (snap.exists()) {
                         const words = snap.data().badWords;
                         setBadWords(Array.isArray(words) ? words.join('، ') : (typeof words === 'string' ? words : ''));
                     }
                 }, (err) => console.warn(err));
 
-                const unsubRoomStates = watchDashboardSnapshot('حالات الغرف', getColRef('room_states'), (snap) => {
+                const unsubRoomStates = onSnapshot(getColRef('room_states'), (snap) => {
                     const states = {};
                     adminSafeList(snap.docs).forEach(d => { states[d.id] = adminSafeObject(d.data()); });
                     setRoomStates(states);
                 }, (err) => console.warn(err));
 
-                const unsubRoots = watchDashboardSnapshot('حسابات الروت', getColRef('root_accounts'), snap => {
+                const unsubRoots = onSnapshot(getColRef('root_accounts'), snap => {
                     setRootAccountsList(adminSafeList(snap.docs).map(d => ({ id: d.id, ...adminSafeObject(d.data()) })));
                 }, err => console.warn(err));
 
                 const unsubLicenses = () => { }; // التطبيق مستقل - لا ترخيص خارجي
 
                 const qLogs = query(getColRef('audit_logs'), orderBy('timestamp', 'desc'), limit(50));
-                const unsubLogs = watchDashboardSnapshot('سجل العمليات', qLogs, (snap) => {
+                const unsubLogs = onSnapshot(qLogs, (snap) => {
                     setAuditLogs(adminSafeList(snap.docs).map(d => ({ id: d.id, ...adminSafeObject(d.data()) })));
                 }, (err) => console.warn(err));
 
@@ -951,7 +914,7 @@
             useEffect(() => {
                 if (!monitoringRoom) return;
                 const q = query(getColRef(`messages_${monitoringRoom.id}`), orderBy('timeFull', 'asc'), limitToLast(50));
-                const unsub = watchDashboardSnapshot('رسائل المراقبة', q, snap => {
+                const unsub = onSnapshot(q, snap => {
                     setMonitorMessages(adminSafeList(snap.docs).map(d => ({ id: d.id, ...adminSafeObject(d.data()) })));
                 }, (err) => console.warn(err));
                 return unsub;
@@ -968,8 +931,8 @@
                 const unsubs = [];
                 sections.flatMap(s => s.rooms || []).forEach(room => {
                     const q = query(getColRef(`messages_${room.id}`), orderBy('timeFull', 'desc'), limit(15));
-                    const unsub = watchDashboardSnapshot('وسائط الغرف', q, snap => {
-                        const msgs = adminSafeList(snap.docs).map(d => ({ id: d.id, roomId: room.id, roomName: room.name, ...adminSafeObject(d.data()) })).filter(m => m.type === 'image');
+                    const unsub = onSnapshot(q, snap => {
+                        const msgs = snap.docs.map(d => ({ id: d.id, roomId: room.id, roomName: room.name, ...d.data() })).filter(m => m.type === 'image');
                         setMediaItems(prev => {
                             const others = prev.filter(p => p.roomId !== room.id);
                             return [...others, ...msgs].sort((a, b) => b.timeFull - a.timeFull).slice(0, 50);
@@ -982,7 +945,7 @@
 
             useEffect(() => {
                 if (!viewRoomAccounts) return;
-                const unsubRoom = watchDashboardSnapshot('حسابات الغرفة', getColRef(`room_accounts_${viewRoomAccounts.id}`), snap => {
+                const unsubRoom = onSnapshot(getColRef(`room_accounts_${viewRoomAccounts.id}`), snap => {
                     const accs = adminSafeList(snap.docs).map(d => ({ id: d.id, ...adminSafeObject(d.data()), isGlobal: false }));
                     setRoomAccountsList(prev => {
                         const map = new Map(prev.map(p => [p.id, p]));
@@ -1045,9 +1008,10 @@
                             const credential = await nativeFirebaseAuth('signIn', uname, ownerPassword);
                             if (credential.user.uid !== 'HcIZNCaUM7S4daO6lJl92TptVg33') {
                                 await nativeFirebaseAuth('signOut');
-                                auth.currentUser = null;
-                                setFirebaseUser(null);
-                                showToast("هذا الحساب ليس حساب مالك التطبيق", "error");
+                                const anonymousSession = await nativeFirebaseAuth('signInAnonymously').catch(() => ({ user: null }));
+                                auth.currentUser = anonymousSession.user || null;
+                                setFirebaseUser(anonymousSession.user || null);
+                                showToast("تم التحقق من الحساب لكنه ليس حساب مالك التطبيق", "error");
                                 return;
                             }
                             auth.currentUser = credential.user;
@@ -1688,24 +1652,39 @@
                 );
             }
 
-            // لوحة المالك لا تطلب كلمة مرور ثانية؛ الوصول مبني على جلسة Firebase الموثقة.
-            if (!isLoggedIn || firebaseUser?.uid !== OWNER_AUTH_UID || loggedRole !== 'SUPER_ADMIN') {
+            // 2. شاشة تسجيل الدخول (يستطيع المالك الوصول لها حتى لو النظام مدمر ليتمكن من الدخول)
+            if (!isLoggedIn) {
                 return (
-                    <div className="min-h-[100dvh] bg-slate-950 text-white flex items-center justify-center p-6" dir="rtl">
-                        <div className="w-full max-w-sm rounded-3xl border border-amber-400/30 bg-slate-900 p-7 text-center shadow-2xl">
-                            <ShieldCheck size={48} className="mx-auto mb-4 text-amber-400" />
-                            <h2 className="text-xl font-black mb-2">لوحة المالك محمية</h2>
-                            <p className="text-sm leading-7 text-slate-300">يجب فتح هذه اللوحة من حساب مالك وَتِين الموثّق داخل التطبيق. لا يوجد تسجيل دخول أو كلمة مرور إضافية هنا.</p>
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    const bridge = window.NativeOpenAdmin;
-                                    if (bridge && typeof bridge.postMessage === 'function') bridge.postMessage('close');
-                                }}
-                                className="mt-6 w-full rounded-xl bg-amber-500 px-5 py-3 font-black text-slate-950 flex items-center justify-center gap-2"
-                            >
-                                <Home size={18} /> العودة إلى وَتِين
-                            </button>
+                    <div className="flex h-[100dvh] items-center justify-center bg-slate-900 px-4 py-4 relative overflow-hidden font-sans" dir="rtl">
+                        <div className="absolute top-[-10%] left-[-10%] w-96 h-96 bg-indigo-600/30 rounded-full blur-[100px] animate-pulse pointer-events-none"></div>
+                        <div className="absolute bottom-[-10%] right-[-10%] w-96 h-96 bg-purple-600/30 rounded-full blur-[100px] animate-pulse pointer-events-none" style={{ animationDelay: '1s' }}></div>
+
+                        {toast && <Toast message={toast.msg} type={toast.type} />}
+
+                        <div className="glass-panel p-6 rounded-[2.5rem] shadow-2xl w-full max-w-md text-center bg-slate-900/60 border border-white/10 backdrop-blur-2xl relative z-10 dialog-zoom-in smooth-anim overflow-y-auto max-h-[96vh]">
+                            <Crown size={44} className={`mx-auto mb-3 drop-shadow-xl transition-all duration-500 ${loginType === 'SUPER_ADMIN' ? 'text-amber-400 scale-110' : 'text-blue-400 scale-90'}`} />
+                            <h2 className="text-2xl font-black text-white mb-1 tracking-wide">إدارة {displayAppName}</h2>
+                            <p className="text-slate-400 text-xs mb-4 font-bold">{isCentralOwnerApp ? 'نسخة الإدارة المركزية (المالك)' : 'نظام الإدارة الخاص بك'}</p>
+
+                            <div className="flex bg-slate-900/60 rounded-xl mb-4 p-1 border border-slate-700/50 shadow-inner">
+                                <button onClick={() => setLoginType('SUPER_ADMIN')} type="button" className={`flex-1 py-2 text-sm font-extrabold rounded-lg transition-all duration-300 ${loginType === 'SUPER_ADMIN' ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-lg shadow-orange-500/20' : 'text-slate-500 hover:text-white'}`}>{isCentralOwnerApp ? 'دخول المالك' : 'دخول المدير'}</button>
+                                <button onClick={() => setLoginType('SUPERVISOR')} type="button" className={`flex-1 py-2 text-sm font-extrabold rounded-lg transition-all duration-300 ${loginType === 'SUPERVISOR' ? 'bg-gradient-to-r from-blue-500 to-indigo-600 text-white shadow-lg shadow-indigo-500/20' : 'text-slate-500 hover:text-white'}`}>دخول المشرفين</button>
+                            </div>
+
+                            <form onSubmit={handleLogin} className="space-y-3 relative z-50">
+                                <div className="relative">
+                                    <User className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-500" size={18} />
+                                    <input type={loginType === 'SUPER_ADMIN' ? "email" : "text"} autoComplete={loginType === 'SUPER_ADMIN' ? "username" : "off"} inputMode={loginType === 'SUPER_ADMIN' ? "email" : "text"} placeholder={loginType === 'SUPER_ADMIN' ? "البريد الإلكتروني للمالك" : "اسم المشرف"} value={loginData.username} onChange={e => setLoginData({ ...loginData, username: e.target.value })} className="w-full p-3.5 pr-12 bg-slate-900/80 border border-slate-700 text-white rounded-2xl font-bold outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition-all placeholder-slate-600" dir="ltr" required />
+                                </div>
+                                <div className="relative">
+                                    <Key className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-500" size={18} />
+                                    <input type="password" placeholder="رمز الدخول السري" value={loginData.password} onChange={e => setLoginData({ ...loginData, password: e.target.value })} className="w-full p-3.5 pr-12 bg-slate-900/80 border border-slate-700 text-white rounded-2xl font-bold outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 transition-all font-mono placeholder-slate-600" dir="ltr" />
+                                </div>
+                                <button type="submit" disabled={isLoading} className={`w-full text-white font-black py-3.5 rounded-2xl shadow-xl transition-all active:scale-[0.97] flex justify-center items-center gap-2 relative z-50 btn-press ${isLoading ? 'bg-slate-600 cursor-not-allowed opacity-80' : (loginType === 'SUPER_ADMIN' ? 'bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-600 hover:to-orange-700 shadow-orange-500/30' : 'bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 shadow-indigo-500/30')}`}>
+                                    {isLoading ? <Loader2 size={20} className="animate-spin" /> : <ShieldCheck size={20} />}
+                                    {isLoading ? 'جاري التحقق...' : 'تأكيد الدخول'}
+                                </button>
+                            </form>
                         </div>
                     </div>
                 );
@@ -1748,7 +1727,7 @@
             }
 
             const NavItem = ({ id, icon: Icon, label }) => (
-                <button type="button" aria-current={activeTab === id ? 'page' : undefined} onClick={() => setActiveTab(id)} className={`flex items-center gap-2 px-4 py-2.5 rounded-xl transition-all font-bold text-sm whitespace-nowrap btn-press shrink-0 border ${activeTab === id ? 'bg-indigo-600 text-white border-indigo-600 shadow-md shadow-indigo-600/20' : 'text-slate-600 bg-white hover:bg-slate-50 border-slate-200 shadow-sm'}`}>
+                <button onClick={() => setActiveTab(id)} className={`flex items-center gap-2 px-4 py-2.5 rounded-xl transition-all font-bold text-sm whitespace-nowrap btn-press shrink-0 border ${activeTab === id ? 'bg-indigo-600 text-white border-indigo-600 shadow-md shadow-indigo-600/20' : 'text-slate-600 bg-white hover:bg-slate-50 border-slate-200 shadow-sm'}`}>
                     <Icon size={16} className={activeTab === id ? 'animate-pulse' : ''} />
                     <span>{label}</span>
                 </button>
@@ -1790,27 +1769,14 @@
                                     <div className={`w-2 h-2 rounded-full ${sysHealth > 50 ? 'bg-emerald-500 animate-pulse' : 'bg-red-500'}`}></div>
                                     <span className="text-[10px] font-bold text-slate-600">النظام متصل ({sysHealth}%)</span>
                                 </div>
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        const bridge = window.NativeOpenAdmin;
-                                        if (bridge && typeof bridge.postMessage === 'function') bridge.postMessage('close');
-                                    }}
-                                    className="p-2 text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors btn-press flex items-center gap-2 border border-slate-200 shadow-sm"
-                                    title="العودة إلى التطبيق"
-                                >
+                                <button type="button" onClick={() => {
+                                    const bridge = window.NativeOpenAdmin;
+                                    if (bridge && typeof bridge.postMessage === 'function') bridge.postMessage('close');
+                                }} className="p-2 text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors btn-press flex items-center gap-2 border border-slate-200 shadow-sm" title="العودة إلى التطبيق">
                                     <Home size={18} />
                                     <span className="hidden md:inline text-sm font-bold">عودة للتطبيق</span>
                                 </button>
-                                <button onClick={async () => {
-                                    try { await nativeFirebaseAuth('signOut'); }
-                                    catch (e) { console.warn('Admin sign-out failed:', e); }
-                                    setIsLoggedIn(false);
-                                    setLoggedRole(null);
-                                    setFirebaseUser(null);
-                                    const bridge = window.NativeOpenAdmin;
-                                    if (bridge && typeof bridge.postMessage === 'function') bridge.postMessage('close');
-                                }} className="p-2 text-rose-500 bg-rose-50 hover:bg-rose-100 rounded-xl transition-colors btn-press flex items-center gap-2 border border-rose-100 shadow-sm" title="تسجيل الخروج">
+                                <button onClick={async () => { try { await nativeFirebaseAuth('signOut'); } catch (e) { console.warn('Admin sign-out failed:', e); } setIsLoggedIn(false); setLoggedRole(null); setFirebaseUser(null); window.location.reload(); }} className="p-2 text-rose-500 bg-rose-50 hover:bg-rose-100 rounded-xl transition-colors btn-press flex items-center gap-2 border border-rose-100 shadow-sm" title="خروج من الإدارة">
                                     <LogOut size={18} />
                                     <span className="hidden md:inline text-sm font-bold">خروج</span>
                                 </button>
@@ -1834,23 +1800,7 @@
                         </div>
                     </header>
 
-                    <main className="flex-1 min-h-0 overflow-y-auto p-4 md:p-8 custom-scrollbar relative z-10" data-active-tab={activeTab}>
-                        {Object.keys(dashboardDataErrors).length > 0 && (
-                            <section role="alert" aria-live="polite" className="max-w-6xl mx-auto mb-5 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-amber-950 shadow-sm">
-                                <div className="flex items-start gap-3">
-                                    <AlertTriangle size={21} className="mt-0.5 shrink-0 text-amber-700" />
-                                    <div className="min-w-0 flex-1">
-                                        <h2 className="font-black">بعض بيانات لوحة التحكم لم تُحمّل</h2>
-                                        <p className="mt-1 text-sm">اللوحة نفسها تعمل، لكن توجد أخطاء اتصال أو صلاحيات في مصادر البيانات التالية:</p>
-                                        <ul className="mt-2 space-y-1 text-xs">
-                                            {Object.entries(dashboardDataErrors).map(([label, message]) => (
-                                                <li key={label} className="break-words"><strong>{label}:</strong> {message}</li>
-                                            ))}
-                                        </ul>
-                                    </div>
-                                </div>
-                            </section>
-                        )}
+                    <main className="flex-1 overflow-y-auto p-4 md:p-8 custom-scrollbar relative z-10">
                         <DashboardRenderBoundary key={activeTab}>
 
                         {showNuclearMenu && (
@@ -2053,6 +2003,7 @@
                                         ))}
                                         {sections.every(section => !(section.rooms || []).length) && <div className="col-span-full text-center p-10 text-slate-400 font-bold border-2 border-dashed rounded-2xl">لا توجد غرف دردشة بعد. أنشئ أول غرفة من النموذج أعلاه.</div>}
                                     </div>
+                                    
                                 </div>
                             </div>
                         )}
