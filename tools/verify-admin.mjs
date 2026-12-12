@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { transform } from 'esbuild';
 
 const dashboard = fs.readFileSync('assets/html/admin.html', 'utf8');
 const indexPage = fs.readFileSync('assets/html/index.html', 'utf8');
@@ -14,6 +15,19 @@ const codeStart = start + jsxStart.length;
 const codeEnd = dashboard.indexOf('</script>', codeStart);
 assert.notEqual(codeEnd, -1, 'Owner dashboard JSX entry script must be closed.');
 const jsx = dashboard.slice(codeStart, codeEnd);
+
+// Compile the main mobile app's embedded JSX as part of verification so top-bar
+// navigation edits cannot ship with a runtime Babel syntax error.
+const mainJsxOpening = '<script type="text/babel" data-type="module">';
+const mainScriptStart = indexPage.indexOf(mainJsxOpening);
+assert.notEqual(mainScriptStart, -1, 'Main app JSX entry script must exist.');
+const mainCodeStart = mainScriptStart + mainJsxOpening.length;
+const mainScriptEnd = indexPage.indexOf('</script>', mainCodeStart);
+assert.notEqual(mainScriptEnd, -1, 'Main app JSX entry script must be closed.');
+const mainJsx = indexPage.slice(mainCodeStart, mainScriptEnd);
+await transform(mainJsx, { loader: 'jsx', target: 'chrome90' });
+await transform(jsx, { loader: 'jsx', target: 'chrome90' });
+
 
 const navIds = [...jsx.matchAll(/<NavItem\s+id="([^"]+)"/g)].map(match => match[1]);
 const renderedTabs = new Set([...jsx.matchAll(/activeTab\s*===\s*'([^']+)'/g)].map(match => match[1]));
