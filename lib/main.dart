@@ -105,7 +105,9 @@ class ChatWebViewPage extends StatefulWidget {
 
 class _ChatWebViewPageState extends State<ChatWebViewPage> {
   late final WebViewController _controller;
+  static const String _ownerAuthUid = 'HcIZNCaUM7S4daO6lJl92TptVg33';
   bool _isLoading = true;
+  bool _isAdminPage = false;
   final Map<String, StreamSubscription<dynamic>> _firestoreSubscriptions = {};
 
   @override
@@ -509,12 +511,36 @@ class _ChatWebViewPageState extends State<ChatWebViewPage> {
   }
 
   Future<void> _handleOpenAdminMessage(String message) async {
-    if (message != 'open') return;
-    try {
-      _clearNativeFirestoreSubscriptions();
-      await _controller.loadFlutterAsset('assets/html/admin.html');
-    } catch (error) {
-      debugPrint('WATIN admin page load failed: $error');
+    if (message == 'open') {
+      // The dashboard is a protected native route: the persisted Firebase owner
+      // session grants access, without asking for the password a second time.
+      final currentUser = FirebaseAuth.instance.currentUser;
+      if (currentUser?.uid != _ownerAuthUid) {
+        debugPrint('WATIN owner dashboard denied: no verified owner session.');
+        return;
+      }
+      if (_isAdminPage) return;
+
+      try {
+        _clearNativeFirestoreSubscriptions();
+        _isAdminPage = true;
+        await _controller.loadFlutterAsset('assets/html/admin.html');
+      } catch (error) {
+        _isAdminPage = false;
+        debugPrint('WATIN owner dashboard open failed: $error');
+      }
+      return;
+    }
+
+    if (message == 'close') {
+      if (!_isAdminPage) return;
+      try {
+        _clearNativeFirestoreSubscriptions();
+        _isAdminPage = false;
+        await _controller.loadFlutterAsset('assets/html/index.html');
+      } catch (error) {
+        debugPrint('WATIN return to chat app failed: $error');
+      }
     }
   }
 
@@ -604,6 +630,11 @@ class _ChatWebViewPageState extends State<ChatWebViewPage> {
       // Back button يرجع لصفحة سابقة في الـ WebView مش يخرج من التطبيق
       canPop: false,
       onPopInvoked: (didPop) async {
+        if (didPop) return;
+        if (_isAdminPage) {
+          await _handleOpenAdminMessage('close');
+          return;
+        }
         if (await _controller.canGoBack()) {
           _controller.goBack();
         }

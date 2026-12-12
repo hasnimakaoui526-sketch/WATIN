@@ -4765,6 +4765,7 @@
     // --------------------------------------------------------------------------
 
     const App = () => {
+        const OWNER_AUTH_UID = 'HcIZNCaUM7S4daO6lJl92TptVg33';
         const [user, setUser] = useState(null);
         const [users, setUsers] = useState([]);
         const [rootAccountsList, setRootAccountsList] = useState([]);
@@ -4858,11 +4859,7 @@
                         setUser({ id: owner.uid, authUid: owner.uid, name: 'مالك التطبيق', role: 'SUPER_ADMIN', email: owner.email || 'hasnimakaoui526@gmail.com', avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=WATIN-OWNER', status: 'available', joinedAt: Date.now() });
                         setLoginModal(false);
                         setCurrentScreen('home');
-                        // عند وجود جلسة مالك موثقة محفوظة، افتح لوحة المالك مباشرة عند تشغيل التطبيق.
-                        const adminBridge = window.NativeOpenAdmin;
-                        if (adminBridge && typeof adminBridge.postMessage === 'function') {
-                            adminBridge.postMessage('open');
-                        }
+                        // تبقى واجهة المحادثة هي الشاشة الافتراضية؛ يفتح المالك لوحة الإدارة من أيقونتها العلوية فقط.
                     }
                 } catch (error) {
                     console.warn('Owner session restore failed:', error?.code || error?.message);
@@ -5082,12 +5079,16 @@
         const getAllRooms = () => { let rooms = []; sections.forEach(s => { if(s.rooms) s.rooms.forEach(r => rooms.push({...r, sectionId: s.id, sectionName: s.name})); }); return rooms; };
 
         const openExternalAdmin = () => {
-            // افتح ملف لوحة الإدارة من Flutter Asset مباشرة لتفادي اختلاف مسارات WebView النسبية.
+            // Only the Firebase owner account can open the full-screen owner dashboard.
+            if (user?.role !== 'SUPER_ADMIN' || user?.id !== OWNER_AUTH_UID) {
+                showToast('هذه اللوحة مخصصة لمالك التطبيق فقط', 'error');
+                return;
+            }
             const channel = window.NativeOpenAdmin;
             if (channel && typeof channel.postMessage === 'function') {
                 channel.postMessage('open');
             } else {
-                window.location.href = 'admin.html';
+                showToast('تعذر فتح لوحة المالك: قناة التطبيق غير متاحة', 'error');
             }
         };
 
@@ -5130,13 +5131,6 @@
                     setLoginModal(false);
                     setCurrentScreen('home');
                     if (isVerifiedOwner) {
-                        // دخول المالك عبر حساب Firebase الموثق يفتح لوحة المالك مباشرة دون كلمة مرور ثانية.
-                        const adminBridge = window.NativeOpenAdmin;
-                        if (adminBridge && typeof adminBridge.postMessage === 'function') {
-                            adminBridge.postMessage('open');
-                        } else {
-                            showToast('تعذر فتح لوحة المالك: قناة التطبيق غير متاحة', 'error');
-                        }
                         showToast('مرحباً بك مالك تطبيق وَتِين 👑', 'success');
                     } else {
                         showToast(loginTab === 'signup' ? 'تم إنشاء الحساب بنجاح' : 'تم تسجيل الدخول بنجاح', 'success');
@@ -5161,13 +5155,7 @@
                     setUser({ id: credential.user.uid, authUid: credential.user.uid, name: 'مالك التطبيق', role: 'SUPER_ADMIN', email: credential.user.email, avatar: 'https://api.dicebear.com/7.x/avataaars/svg?seed=WATIN-OWNER', status: 'available', joinedAt: Date.now() });
                     setLoginModal(false);
                     setCurrentScreen('home');
-                    // لا نطلب كلمة مرور أخرى: جلسة Firebase نفسها تمنح المالك دخول لوحة التحكم.
-                    const adminBridge = window.NativeOpenAdmin;
-                    if (adminBridge && typeof adminBridge.postMessage === 'function') {
-                        adminBridge.postMessage('open');
-                    } else {
-                        showToast('تعذر فتح لوحة المالك: قناة التطبيق غير متاحة', 'error');
-                    }
+                    // تبقى الجلسة موثقة؛ افتح لوحة المالك لاحقاً من الأيقونة العلوية بلا كلمة مرور إضافية.
                     showToast("مرحباً بك مالك تطبيق وَتِين 👑", "success");
                 } catch (error) {
                     showToast(error.code === 'auth/invalid-credential' ? "البريد أو كلمة المرور غير صحيحة" : (error.message || "تعذر تسجيل دخول المالك"), "error");
@@ -5661,7 +5649,7 @@
 
                             {/* 👈 6. عرض الشريط المتحرك المربوط بالإدارة */}
                             {globalTickerData?.isVisible && globalTickerData?.text && (
-                                <div className="flex-1 overflow-hidden px-2 h-full flex items-center justify-center text-theme-dark">
+                                <div className="flex-1 min-w-0 overflow-hidden px-2 h-full flex items-center justify-center text-theme-dark">
                                     <div className="animate-seamless-ltr font-extrabold text-sm sm:text-base tracking-wide" dir="rtl">
                                         {[1, 2, 3, 4, 5, 6].map(i => (
                                             <span key={i} className="px-6 whitespace-nowrap">
@@ -5670,6 +5658,17 @@
                                         ))}
                                     </div>
                                 </div>
+                            )}
+                            {user?.role === 'SUPER_ADMIN' && user?.id === OWNER_AUTH_UID && (
+                                <button
+                                    type="button"
+                                    onClick={openExternalAdmin}
+                                    aria-label="فتح لوحة المالك"
+                                    title="لوحة المالك"
+                                    className="h-8 w-8 shrink-0 flex items-center justify-center rounded-full border border-amber-300 bg-amber-50 text-amber-600 shadow-sm active:scale-90 transition-transform"
+                                >
+                                    <Crown size={17} strokeWidth={2.4} />
+                                </button>
                             )}
                         </header>
 
@@ -5748,8 +5747,6 @@
                                         <button onClick={() => setShowSettings(true)} className="flex items-center justify-between p-4 hover:bg-gray-50 border-b border-gray-200 transition-colors"><span className="text-gray-700 font-bold text-sm flex items-center gap-3"><Settings size={18} className="text-gray-500"/> {t_lang.settings}</span><ChevronLeft size={16} className="text-gray-400"/></button>
                                         <button onClick={() => setCurrentModal('about')} className="flex items-center justify-between p-4 hover:bg-gray-50 transition-colors"><span className="text-gray-700 font-bold text-sm flex items-center gap-3"><Info size={18} className="text-gray-500"/> {t_lang.aboutApp}</span><ChevronLeft size={16} className="text-gray-400"/></button>
                                     </div>
-
-                                    {user && (user.role === 'SUPER_ADMIN' || (supervisors[user.id] && supervisors[user.id].canManageSystem)) && (<button onClick={openExternalAdmin} className="flex items-center justify-between p-4 bg-gray-900 hover:bg-black rounded-lg w-full text-white active:scale-95 shadow-md transition-transform"><span className="font-bold text-sm flex items-center gap-3"><Shield size={18} className="text-yellow-400"/> لوحة التحكم (Admin)</span><ArrowLeft size={16} className="text-gray-400"/></button>)}
 
                                     {user && <button onClick={handleLogout} className="flex items-center justify-center p-4 bg-white/90 backdrop-blur-sm border border-red-200 hover:bg-red-50 rounded-lg w-full text-red-600 shadow-sm active:scale-95 mt-4 transition-all"><span className="font-bold text-sm flex items-center gap-2"><LogOut size={18}/> تسجيل الخروج</span></button>}
                                 </div>

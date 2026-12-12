@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { transform } from 'esbuild';
 
 const dashboard = fs.readFileSync('assets/html/admin.html', 'utf8');
+const indexPage = fs.readFileSync('assets/html/index.html', 'utf8');
+const nativeHost = fs.readFileSync('lib/main.dart', 'utf8');
 const rules = fs.readFileSync('firestore.rules', 'utf8');
 const packageJson = JSON.parse(fs.readFileSync('package.json', 'utf8'));
 
@@ -12,6 +15,19 @@ const codeStart = start + jsxStart.length;
 const codeEnd = dashboard.indexOf('</script>', codeStart);
 assert.notEqual(codeEnd, -1, 'Owner dashboard JSX entry script must be closed.');
 const jsx = dashboard.slice(codeStart, codeEnd);
+
+// Compile the main mobile app's embedded JSX as part of verification so top-bar
+// navigation edits cannot ship with a runtime Babel syntax error.
+const mainJsxOpening = '<script type="text/babel" data-type="module">';
+const mainScriptStart = indexPage.indexOf(mainJsxOpening);
+assert.notEqual(mainScriptStart, -1, 'Main app JSX entry script must exist.');
+const mainCodeStart = mainScriptStart + mainJsxOpening.length;
+const mainScriptEnd = indexPage.indexOf('</script>', mainCodeStart);
+assert.notEqual(mainScriptEnd, -1, 'Main app JSX entry script must be closed.');
+const mainJsx = indexPage.slice(mainCodeStart, mainScriptEnd);
+await transform(mainJsx, { loader: 'jsx', target: 'chrome90' });
+await transform(jsx, { loader: 'jsx', target: 'chrome90' });
+
 
 const navIds = [...jsx.matchAll(/<NavItem\s+id="([^"]+)"/g)].map(match => match[1]);
 const renderedTabs = new Set([...jsx.matchAll(/activeTab\s*===\s*'([^']+)'/g)].map(match => match[1]));
@@ -34,4 +50,27 @@ for (const collection of ['root_accounts', 'audit_logs', 'reports', 'room_states
 assert.ok(rules.includes("request.auth.uid == 'HcIZNCaUM7S4daO6lJl92TptVg33'"), 'Rules must use the trusted owner UID used by the app.');
 assert.ok(packageJson.scripts?.['build:admin'], 'Admin dashboard build script is missing.');
 
-console.log(`Owner dashboard verification passed: ${navIds.length} navigation tabs, render guards, Firebase paths, and Firestore rules.`);
+// The owner dashboard has one entry point: a compact icon in the main top bar.
+assert.ok(indexPage.includes('aria-label="فتح لوحة المالك"'), 'The compact owner icon must be in the main top bar.');
+assert.ok(indexPage.includes("user?.id === OWNER_AUTH_UID"), 'The owner icon must require the verified owner account.');
+assert.ok(!indexPage.includes('لوحة التحكم (Admin)'), 'The old dashboard entry must not remain in the settings screen.');
+assert.equal((indexPage.match(/NativeOpenAdmin/g) || []).length, 1, 'The main app must not auto-open the owner dashboard from login or session restore.');
+const restoreBlockStart = indexPage.indexOf('const restoreOwnerSession = async');
+const restoreBlockEnd = indexPage.indexOf('}, [isReady]);', restoreBlockStart);
+assert.ok(restoreBlockStart >= 0 && restoreBlockEnd > restoreBlockStart, 'Owner session restore block is missing.');
+assert.ok(!indexPage.slice(restoreBlockStart, restoreBlockEnd).includes('NativeOpenAdmin'), 'Restoring the owner session must not auto-open the dashboard.');
+
+const authInitStart = dashboard.indexOf('const initAuth = async');
+const authInitEnd = dashboard.indexOf('// --- 🚀 جلب البيانات', authInitStart);
+assert.ok(authInitStart >= 0 && authInitEnd > authInitStart, 'Dashboard owner-auth initialization is missing.');
+assert.ok(!dashboard.slice(authInitStart, authInitEnd).includes('signInAnonymously'), 'The owner dashboard must not create a guest session instead of using the persisted owner session.');
+assert.ok(dashboard.includes("firebaseUser?.uid !== OWNER_AUTH_UID"), 'The full-screen dashboard must be restricted to the verified owner UID.');
+assert.ok(dashboard.includes('لا يوجد تسجيل دخول أو كلمة مرور إضافية هنا'), 'The owner screen must explicitly use the existing session without a second password.');
+assert.ok(!dashboard.includes('signInAnonymously'), 'The owner dashboard must not create anonymous sessions under any condition.');
+assert.ok(dashboard.includes("bridge.postMessage('close')"), 'The owner dashboard must provide a return-to-app action.');
+
+assert.ok(nativeHost.includes("currentUser?.uid != _ownerAuthUid"), 'Android must independently reject non-owner dashboard navigation.');
+assert.ok(nativeHost.includes("if (message == 'close')"), 'Android must support returning from the owner dashboard to the app.');
+assert.ok(nativeHost.includes("if (_isAdminPage)"), 'Android Back must return to the app when the owner dashboard is open.');
+
+console.log(`Owner dashboard verification passed: ${navIds.length} dashboard tabs, owner-only top-bar entry, session-only access, safe return navigation, render guards, Firebase paths, and Firestore rules.`);
