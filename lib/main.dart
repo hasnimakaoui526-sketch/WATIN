@@ -374,24 +374,6 @@ class _ChatWebViewPageState extends State<ChatWebViewPage> {
     };
 
     try {
-      // The owner dashboard uses the native Firestore bridge. Ensure every admin
-      // request starts only after Firebase Auth has restored the same owner session.
-      if (_isAdminPage) {
-        await FirebaseAuth.instance.authStateChanges().first;
-        final ownerSession = FirebaseAuth.instance.currentUser;
-        if (ownerSession?.uid != _ownerAuthUid) {
-          response = {
-            'id': requestId,
-            'success': false,
-            'code': 'firestore/owner-session-required',
-            'message': 'جلسة مالك التطبيق غير متزامنة مع Firebase Authentication.',
-          };
-          await _sendNativeFirestoreResult(response);
-          return;
-        }
-        await ownerSession!.getIdToken();
-      }
-
       switch (action) {
         case 'getDoc': {
           final snapshot = await FirebaseFirestore.instance.doc(path).get();
@@ -530,24 +512,19 @@ class _ChatWebViewPageState extends State<ChatWebViewPage> {
 
   Future<void> _handleOpenAdminMessage(String message) async {
     if (message == 'open') {
-      // Wait until Firebase Auth restores its saved session before opening the
-      // owner page, then refresh the ID token so Firestore receives the owner claim.
+      // Open only from the already authenticated owner session. Do not refresh
+      // or replace Firebase auth here; the dashboard reuses the working session.
+      if (FirebaseAuth.instance.currentUser?.uid != _ownerAuthUid) {
+        debugPrint('WATIN owner dashboard denied: no verified owner session.');
+        return;
+      }
       try {
-        await FirebaseAuth.instance.authStateChanges().first;
-        final currentUser = FirebaseAuth.instance.currentUser;
-        if (currentUser?.uid != _ownerAuthUid) {
-          debugPrint('WATIN owner dashboard denied: no verified owner session.');
-          return;
-        }
-        await currentUser!.getIdToken(true);
-        if (_isAdminPage) return;
-
         _clearNativeFirestoreSubscriptions();
         _isAdminPage = true;
         await _controller.loadFlutterAsset('assets/html/admin.html');
       } catch (error) {
         _isAdminPage = false;
-        debugPrint('WATIN owner session preparation failed: $error');
+        debugPrint('WATIN admin page load failed: $error');
       }
       return;
     }
@@ -559,7 +536,7 @@ class _ChatWebViewPageState extends State<ChatWebViewPage> {
         _isAdminPage = false;
         await _controller.loadFlutterAsset('assets/html/index.html');
       } catch (error) {
-        debugPrint('WATIN return to chat app failed: $error');
+        debugPrint('WATIN return to app failed: $error');
       }
     }
   }

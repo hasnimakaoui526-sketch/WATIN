@@ -1,7 +1,7 @@
 rules_version = '2';
 
-// WATIN Firestore security rules.
-// The owner UID below must match the trusted owner UID used by the app.
+// Jordan Audio Forum — انسخ إلى Firebase Console → Firestore → Rules → Publish
+// حدّث isAppAdmin() عند إضافة مشرفين (نفس القائمة في AppConstants.adminUids).
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -46,7 +46,8 @@ service cloud.firestore {
 
     match /rooms/{roomId} {
       allow read: if isSignedIn();
-      allow create, update: if isSignedIn();
+      allow create: if isSignedIn();
+      allow update: if isSignedIn();
       allow delete: if isAppAdmin();
 
       match /messages/{messageId} {
@@ -62,7 +63,9 @@ service cloud.firestore {
       }
 
       match /logs/{logId} {
-        allow read, create, update: if isSignedIn();
+        allow read: if isSignedIn();
+        allow create: if isSignedIn();
+        allow update: if isSignedIn();
         allow delete: if isAppAdmin();
       }
 
@@ -71,67 +74,12 @@ service cloud.firestore {
         allow create: if isSignedIn();
         allow update, delete: if isAppAdmin();
       }
-
-      // Room account records used by the owner and room-management screens.
-      match /accounts/{accountId} {
-        allow read, write: if isAppAdmin();
-      }
-
-      // Legacy per-room state documents remain readable by signed-in users.
-      match /state/{stateId} {
-        allow read: if isSignedIn();
-        allow write: if isAppAdmin();
-      }
-    }
-
-    // Live room-state collection used by the Flutter chat client and owner dashboard.
-    match /room_states/{roomId} {
-      allow read: if isSignedIn();
-      allow create, update, delete: if isSignedIn();
-    }
-
-    // Owner-only administration data.
-    match /root_accounts/{accountId} {
-      allow read, write: if isAppAdmin();
-    }
-
-    match /system_licenses/{licenseId} {
-      allow read, write: if isAppAdmin();
-    }
-
-    match /global_accounts/{accountId} {
-      allow read, write: if isAppAdmin();
-    }
-
-    // The dashboard writes audit entries; ordinary signed-in users cannot read or alter them.
-    match /audit_logs/{entryId} {
-      allow read: if isAppAdmin();
-      allow create: if isSignedIn();
-      allow update, delete: if isAppAdmin();
-    }
-
-    // Users may submit reports; only the owner may moderate or remove them.
-    match /reports/{reportId} {
-      allow create: if isSignedIn();
-      allow read, update, delete: if isAppAdmin();
-    }
-
-    match /room_games/{gameId} {
-      allow read: if isSignedIn();
-      allow create, update, delete: if isSignedIn();
-    }
-
-    // Dynamic top-level room-account collections are named room_accounts_{roomId}.
-    match /{collectionName}/{documentId} {
-      allow read, write: if isAppAdmin()
-        && collectionName.matches('^room_accounts_.+$');
     }
 
     match /support_chat/{convId} {
       allow read: if iCanAccessSupportConv(convId);
-      allow create: if isAppAdmin() || (
-        isSignedIn() && request.resource.data.bindingAuthUid == request.auth.uid
-      );
+      allow create: if isSignedIn()
+        && request.resource.data.bindingAuthUid == request.auth.uid;
       allow update: if iCanAccessSupportConv(convId);
       allow delete: if isAppAdmin();
 
@@ -152,12 +100,8 @@ service cloud.firestore {
       }
     }
 
-    // Owner fallback: the authenticated owner must be able to inspect and repair
-    // legacy or newly added dashboard collections without weakening other user rules.
-    // Firestore combines matching allow statements with OR; non-owner access remains
-    // governed only by the explicit collection rules above.
     match /{document=**} {
-      allow read, write: if isAppAdmin();
+      allow read, write: if false;
     }
   }
 }
