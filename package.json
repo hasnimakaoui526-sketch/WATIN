@@ -3,7 +3,8 @@
   "private": true,
   "version": "1.0.0",
   "scripts": {
-    "build:admin": "node tools/build-admin.mjs && tailwindcss -c tailwind.config.cjs -i assets/html/admin-input.css -o assets/html/admin.css --minify"
+    "build:admin": "node tools/build-admin.mjs && tailwindcss -c tailwind.config.cjs -i assets/html/admin-input.css -o assets/html/admin.css --minify",
+    "verify:admin": "node tools/verify-admin.mjs"
   },
   "devDependencies": {
     "autoprefixer": "10.4.21",
