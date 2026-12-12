@@ -52,6 +52,7 @@ assert.ok(authInitStart >= 0 && authInitEnd > authInitStart, 'Dashboard owner-au
 assert.ok(!dashboard.slice(authInitStart, authInitEnd).includes('signInAnonymously'), 'The owner dashboard must not create a guest session instead of using the persisted owner session.');
 assert.ok(dashboard.includes("firebaseUser?.uid !== OWNER_AUTH_UID"), 'The full-screen dashboard must be restricted to the verified owner UID.');
 assert.ok(dashboard.includes('لا يوجد تسجيل دخول أو كلمة مرور إضافية هنا'), 'The owner screen must explicitly use the existing session without a second password.');
+assert.ok(!dashboard.includes('signInAnonymously'), 'The owner dashboard must not create anonymous sessions under any condition.');
 assert.ok(dashboard.includes("bridge.postMessage('close')"), 'The owner dashboard must provide a return-to-app action.');
 
 assert.ok(nativeHost.includes("currentUser?.uid != _ownerAuthUid"), 'Android must independently reject non-owner dashboard navigation.');
