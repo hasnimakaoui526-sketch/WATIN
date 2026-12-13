@@ -530,12 +530,29 @@ class _ChatWebViewPageState extends State<ChatWebViewPage> {
     }
   }
 
+  Future<void> _notifyOwnerDashboardFailure(String message) async {
+    final payload = jsonEncode({
+      'success': false,
+      'message': message,
+    });
+    try {
+      await _controller.runJavaScript(
+        'window.__watinOwnerDashboardResult?.($payload);',
+      );
+    } catch (_) {
+      // The home page may already have navigated; there is nothing to notify.
+    }
+  }
+
   Future<void> _handleOpenAdminMessage(String message) async {
     if (message == 'open') {
       // Open only from the already authenticated owner session. Do not refresh
       // or replace Firebase auth here; the dashboard reuses the working session.
       if (FirebaseAuth.instance.currentUser?.uid != _ownerAuthUid) {
         debugPrint('WATIN owner dashboard denied: no verified owner session.');
+        await _notifyOwnerDashboardFailure(
+          'تعذر التحقق من جلسة المالك. أعد تسجيل الدخول ثم حاول مجدداً.',
+        );
         return;
       }
       try {
@@ -544,6 +561,7 @@ class _ChatWebViewPageState extends State<ChatWebViewPage> {
         await _controller.loadFlutterAsset('assets/html/admin.html');
       } catch (error) {
         _isAdminPage = false;
+        await _notifyOwnerDashboardFailure('تعذر تحميل لوحة المالك: $error');
         debugPrint('WATIN admin page load failed: $error');
       }
       return;
