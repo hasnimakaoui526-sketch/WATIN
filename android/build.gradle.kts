@@ -1,6 +1,8 @@
 allprojects {
     repositories {
         google()
+        // Secondary mirror for Android and Flutter plugin transitive artifacts.
+        maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2") }
         mavenCentral()
     }
 }
