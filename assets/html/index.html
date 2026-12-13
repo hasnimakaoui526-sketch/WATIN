@@ -2292,7 +2292,7 @@
                 showToast('الاسم لا يمكن أن يكون فارغاً', 'error');
                 return;
             }
-            const isOwnerProfile = currentUser.isOwner === true;
+            const isOwnerProfile = currentUser.isOwner === true || currentUser.id === 'HcIZNCaUM7S4daO6lJl92TptVg33' || currentUser.authUid === 'HcIZNCaUM7S4daO6lJl92TptVg33';
             const profilePatch = { [key]: normalizedValue, updatedAt: Date.now() };
             if (isOwnerProfile) Object.assign(profilePatch, { role: 'SUPER_ADMIN', rankTitle: 'مالك التطبيق', isOwner: true });
             try {
@@ -4854,7 +4854,9 @@
                 authUid: uid,
                 name: typeof storedProfile.name === 'string' && storedProfile.name.trim()
                     ? storedProfile.name.trim()
-                    : 'مالك التطبيق',
+                    : (typeof authUser.displayName === 'string' && authUser.displayName.trim()
+                        ? authUser.displayName.trim()
+                        : 'مالك التطبيق'),
                 role: 'SUPER_ADMIN',
                 rankTitle: 'مالك التطبيق',
                 isOwner: true,
@@ -4885,7 +4887,7 @@
                 showToast('الاسم لا يمكن أن يكون فارغاً', 'error');
                 return;
             }
-            const isOwner = user.isOwner === true || user.id === OWNER_AUTH_UID;
+            const isOwner = user.isOwner === true || user.id === OWNER_AUTH_UID || user.authUid === OWNER_AUTH_UID;
             const profilePatch = { [key]: normalizedValue, updatedAt: Date.now() };
             if (isOwner) Object.assign(profilePatch, { role: 'SUPER_ADMIN', rankTitle: 'مالك التطبيق', isOwner: true });
             try {
