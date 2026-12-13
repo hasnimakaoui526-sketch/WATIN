@@ -2222,7 +2222,7 @@
                                         const newClientId = `client_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
 
                                         try {
-                                            await addDoc(getColRef('system_licenses', MASTER_SYSTEM_ID), {
+                                            await addDoc(getColRef('system_licenses'), {
                                                 clientId: newClientId,
                                                 clientName: newLicense.clientName, type: newLicense.type, expiryDate: expiry,
                                                 adminUser: newLicense.adminUser, adminPass: newLicense.adminPass, supervisorPass: newLicense.supervisorPass,
@@ -2301,7 +2301,7 @@
                                                                     <div className="flex flex-wrap items-center gap-2">
                                                                         <button onClick={async () => {
                                                                             const newStatus = lic.status === 'active' ? 'suspended' : 'active';
-                                                                            await updateDoc(getDocRef('system_licenses', lic.id, MASTER_SYSTEM_ID), { status: newStatus });
+                                                                            await updateDoc(getDocRef('system_licenses', lic.id), { status: newStatus });
                                                                             showToast(newStatus === 'active' ? "تم تفعيل النسخة" : "تم إيقاف النسخة بنجاح", "success");
                                                                         }} className={`p-2 rounded-lg transition-colors btn-press ${lic.status === 'active' ? 'bg-orange-50 text-orange-500 hover:bg-orange-100' : 'bg-emerald-50 text-emerald-600 hover:bg-emerald-100'}`} title={lic.status === 'active' ? 'إيقاف وقفل النسخة' : 'تفعيل النسخة'}>
                                                                             {lic.status === 'active' ? <Lock size={16} /> : <Unlock size={16} />}
@@ -2310,7 +2310,7 @@
                                                                         <button onClick={() => {
                                                                             openConfirmDialog("إرسال رسالة إجبارية", `اكتب الرسالة التي ستظهر فوراً في منتصف شاشة إدارة "${lic.clientName}":`, async (msg) => {
                                                                                 if (!msg) return;
-                                                                                await updateDoc(getDocRef('system_licenses', lic.id, MASTER_SYSTEM_ID), { adminMessage: msg });
+                                                                                await updateDoc(getDocRef('system_licenses', lic.id), { adminMessage: msg });
                                                                                 showToast("تم إطلاق الرسالة بنجاح 🚀", "success");
                                                                             }, true, "", "الرسالة المطلوبة");
                                                                         }} className="p-2 bg-purple-50 text-purple-600 hover:bg-purple-100 rounded-lg transition-colors btn-press" title="إرسال رسالة إجبارية للعميل"><MessageSquare size={16} /></button>
@@ -2319,7 +2319,7 @@
                                                                             <button onClick={() => {
                                                                                 openConfirmDialog("تمديد الاشتراك", "هل تريد تمديد الاشتراك لمدة 30 يوم إضافية؟", async () => {
                                                                                     const newExpiry = Math.max(lic.expiryDate, Date.now()) + (30 * 24 * 60 * 60 * 1000);
-                                                                                    await updateDoc(getDocRef('system_licenses', lic.id, MASTER_SYSTEM_ID), { expiryDate: newExpiry, status: 'active' });
+                                                                                    await updateDoc(getDocRef('system_licenses', lic.id), { expiryDate: newExpiry, status: 'active' });
                                                                                     showToast("تم تمديد الاشتراك بنجاح", "success");
                                                                                 }, false);
                                                                             }} className="p-2 bg-blue-50 text-blue-600 hover:bg-blue-100 rounded-lg transition-colors btn-press" title="تمديد شهر (30 يوم)"><RefreshCw size={16} /></button>
