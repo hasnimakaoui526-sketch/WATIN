@@ -176,6 +176,7 @@ class _ChatWebViewPageState extends State<ChatWebViewPage> {
             : {
                 'uid': currentUser.uid,
                 'email': currentUser.email,
+                'displayName': currentUser.displayName,
                 'isAnonymous': currentUser.isAnonymous,
               },
       };
