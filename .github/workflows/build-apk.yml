@@ -49,7 +49,7 @@ jobs:
         path: build/app/outputs/flutter-apk/app-release.apk
 
   deploy-firestore:
-    if: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') }}
+    if: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') }}
     runs-on: ubuntu-latest
     steps:
     - name: Checkout code
@@ -63,8 +63,8 @@ jobs:
         FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
       run: |
         if [ -z "$FIREBASE_SERVICE_ACCOUNT_JSON" ] && [ -z "$FIREBASE_TOKEN" ]; then
-          echo "::notice::Firestore rules were not deployed: configure FIREBASE_SERVICE_ACCOUNT_WATIN_6521D or FIREBASE_TOKEN in repository Actions secrets."
-          exit 0
+          echo "::error::Firestore rules deployment blocked: add FIREBASE_SERVICE_ACCOUNT_WATIN_6521D or FIREBASE_TOKEN to repository Actions secrets, then re-run this job."
+          exit 1
         fi
         if [ -n "$FIREBASE_SERVICE_ACCOUNT_JSON" ]; then
           printf '%s' "$FIREBASE_SERVICE_ACCOUNT_JSON" > "$RUNNER_TEMP/watin-firebase-service-account.json"
