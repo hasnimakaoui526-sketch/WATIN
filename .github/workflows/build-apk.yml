@@ -48,20 +48,22 @@ jobs:
         name: app-release
         path: build/app/outputs/flutter-apk/app-release.apk
 
-    # Deploy rules only from trusted pushes to main. Store either a raw service
-    # account JSON in FIREBASE_SERVICE_ACCOUNT_WATIN_6521D or a Firebase CLI token
-    # in FIREBASE_TOKEN under GitHub repository Actions secrets.
+  deploy-firestore:
+    if: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') }}
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    # This job runs independently of the Android build, so a Gradle/Maven
+    # outage cannot prevent deployment of the owner's Firestore permissions.
     - name: Deploy Firestore security rules
       env:
         FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_WATIN_6521D }}
         FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
       run: |
-        if [ "$GITHUB_EVENT_NAME" != "push" ]; then
-          echo "Skipping Firebase deployment for pull requests."
-          exit 0
-        fi
         if [ -z "$FIREBASE_SERVICE_ACCOUNT_JSON" ] && [ -z "$FIREBASE_TOKEN" ]; then
-          echo "::notice::Firestore rules were built but not deployed because no Firebase deployment secret is configured."
+          echo "::notice::Firestore rules were not deployed: configure FIREBASE_SERVICE_ACCOUNT_WATIN_6521D or FIREBASE_TOKEN in repository Actions secrets."
           exit 0
         fi
         if [ -n "$FIREBASE_SERVICE_ACCOUNT_JSON" ]; then
