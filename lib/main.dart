@@ -132,6 +132,7 @@ class _ChatWebViewPageState extends State<ChatWebViewPage> {
       final action = payload['action']?.toString() ?? '';
       final email = payload['email']?.toString() ?? '';
       final password = payload['password']?.toString() ?? '';
+      final displayName = payload['displayName']?.toString().trim() ?? '';
       UserCredential? credential;
 
       switch (action) {
@@ -157,6 +158,24 @@ class _ChatWebViewPageState extends State<ChatWebViewPage> {
           break;
         case 'getCurrentUser':
           break;
+        case 'updateDisplayName': {
+          final activeUser = FirebaseAuth.instance.currentUser;
+          if (activeUser == null) {
+            throw FirebaseAuthException(
+              code: 'user-not-found',
+              message: 'لا توجد جلسة مالك نشطة لتحديث الاسم',
+            );
+          }
+          if (displayName.isEmpty) {
+            throw FirebaseAuthException(
+              code: 'invalid-display-name',
+              message: 'اسم المالك لا يمكن أن يكون فارغاً',
+            );
+          }
+          await activeUser.updateDisplayName(displayName);
+          await activeUser.reload();
+          break;
+        }
         case 'signOut':
           await FirebaseAuth.instance.signOut();
           break;
