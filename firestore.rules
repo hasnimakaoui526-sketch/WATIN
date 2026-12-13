@@ -100,8 +100,10 @@ service cloud.firestore {
       }
     }
 
+    // The verified application owner must be able to operate every dashboard
+    // collection and nested document. This does not grant these rights to members.
     match /{document=**} {
-      allow read, write: if false;
+      allow read, write: if isAppAdmin();
     }
   }
 }
