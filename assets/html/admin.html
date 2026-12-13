@@ -1112,16 +1112,22 @@
             };
 
             const handleLicenseLogoUpload = async (e) => {
-                const file = e.target.files[0];
-                if (file) {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                try {
                     showToast("جاري رفع اللوجو للسيرفر...", "info");
                     const url = await uploadImageExternal(file);
                     if (url) {
-                        setNewLicense({ ...newLicense, logoUrl: url });
+                        setNewLicense(prev => ({ ...prev, logoUrl: url }));
                         showToast("تم رفع اللوجو وجاهز للنسخ! 📸", "success");
                     } else {
                         showToast("فشل رفع اللوجو، تأكد من اتصالك", "error");
                     }
+                } catch (error) {
+                    console.error('WATIN license logo upload failed:', error);
+                    showToast('تعذر رفع الشعار: ' + (error?.message || 'خطأ غير معروف'), "error");
+                } finally {
+                    if (e.target) e.target.value = '';
                 }
             };
 
@@ -2218,7 +2224,11 @@
                                         if (!newLicense.clientName || !newLicense.adminUser || !newLicense.adminPass || !newLicense.supervisorPass) {
                                             return showToast("البيانات وكلمات السر مطلوبة بالكامل", "error");
                                         }
-                                        const expiry = newLicense.type === 'lifetime' ? 4070908800000 : Date.now() + (parseInt(newLicense.durationMonths) * 30 * 24 * 60 * 60 * 1000);
+                                        const requestedMonths = Number.parseInt(newLicense.durationMonths, 10);
+                                        if (newLicense.type === 'rent' && (!Number.isFinite(requestedMonths) || requestedMonths < 1)) {
+                                            return showToast("مدة الإيجار يجب أن تكون شهراً واحداً على الأقل", "error");
+                                        }
+                                        const expiry = newLicense.type === 'lifetime' ? 4070908800000 : Date.now() + (requestedMonths * 30 * 24 * 60 * 60 * 1000);
                                         const newClientId = `client_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
 
                                         try {
