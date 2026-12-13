@@ -1760,7 +1760,7 @@
                                 </div>
                                 <div>
                                     <h1 onClick={handleSecretHeaderClick} className={`font-black text-lg md:text-xl tracking-wide select-none cursor-pointer ${isGlobalSystemKilled ? 'text-red-600' : 'text-slate-800 text-gradient-gold'}`}>{displayAppName}</h1>
-                                    <span className={`hidden md:block text-[10px] uppercase tracking-widest font-extrabold ${loggedRole === 'SUPER_ADMIN' ? 'text-amber-500' : 'text-blue-400'}`}>{loggedRole === 'SUPER_ADMIN' ? (isCentralOwnerApp ? 'المالك المركزي' : 'مدير التطبيق') : 'مشرف'}</span>
+                                    <span className={`block text-[10px] uppercase tracking-widest font-extrabold ${loggedRole === 'SUPER_ADMIN' ? 'text-amber-500' : 'text-blue-400'}`}>{loggedRole === 'SUPER_ADMIN' ? (isCentralOwnerApp ? 'مالك التطبيق' : 'مدير التطبيق') : 'مشرف'}</span>
                                 </div>
                             </div>
 
