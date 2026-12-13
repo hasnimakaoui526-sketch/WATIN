@@ -5155,6 +5155,11 @@
                 showToast('هذه اللوحة مخصصة لمالك التطبيق فقط', 'error');
                 return;
             }
+            window.__watinOwnerDashboardResult = (result) => {
+                if (result?.success === false) {
+                    showToast(result.message || 'تعذر فتح لوحة المالك. تحقق من جلسة المالك.', 'error');
+                }
+            };
             const channel = window.NativeOpenAdmin;
             if (channel && typeof channel.postMessage === 'function') {
                 channel.postMessage('open');
