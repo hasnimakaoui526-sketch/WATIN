@@ -47,3 +47,27 @@ jobs:
       with:
         name: app-release
         path: build/app/outputs/flutter-apk/app-release.apk
+
+    # Deploy rules only from trusted pushes to main. Store either a raw service
+    # account JSON in FIREBASE_SERVICE_ACCOUNT_WATIN_6521D or a Firebase CLI token
+    # in FIREBASE_TOKEN under GitHub repository Actions secrets.
+    - name: Deploy Firestore security rules
+      env:
+        FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_WATIN_6521D }}
+        FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
+      run: |
+        if [ "$GITHUB_EVENT_NAME" != "push" ]; then
+          echo "Skipping Firebase deployment for pull requests."
+          exit 0
+        fi
+        if [ -z "$FIREBASE_SERVICE_ACCOUNT_JSON" ] && [ -z "$FIREBASE_TOKEN" ]; then
+          echo "::notice::Firestore rules were built but not deployed because no Firebase deployment secret is configured."
+          exit 0
+        fi
+        if [ -n "$FIREBASE_SERVICE_ACCOUNT_JSON" ]; then
+          printf '%s' "$FIREBASE_SERVICE_ACCOUNT_JSON" > "$RUNNER_TEMP/watin-firebase-service-account.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/watin-firebase-service-account.json"
+          npx --yes firebase-tools@latest deploy --only firestore:rules --project watin-6521d --non-interactive
+        else
+          npx --yes firebase-tools@latest deploy --only firestore:rules --project watin-6521d --non-interactive --token "$FIREBASE_TOKEN"
+        fi
