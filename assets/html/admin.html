@@ -2301,8 +2301,13 @@
                                                                     <div className="flex flex-wrap items-center gap-2">
                                                                         <button onClick={async () => {
                                                                             const newStatus = lic.status === 'active' ? 'suspended' : 'active';
-                                                                            await updateDoc(getDocRef('system_licenses', lic.id), { status: newStatus });
-                                                                            showToast(newStatus === 'active' ? "تم تفعيل النسخة" : "تم إيقاف النسخة بنجاح", "success");
+                                                                            try {
+                                                                                await updateDoc(getDocRef('system_licenses', lic.id), { status: newStatus });
+                                                                                showToast(newStatus === 'active' ? "تم تفعيل النسخة" : "تم إيقاف النسخة بنجاح", "success");
+                                                                            } catch (error) {
+                                                                                console.error('WATIN license status update failed:', error);
+                                                                                showToast('تعذر تحديث حالة النسخة: ' + (error?.code || 'خطأ غير معروف'), "error");
+                                                                            }
                                                                         }} className={`p-2 rounded-lg transition-colors btn-press ${lic.status === 'active' ? 'bg-orange-50 text-orange-500 hover:bg-orange-100' : 'bg-emerald-50 text-emerald-600 hover:bg-emerald-100'}`} title={lic.status === 'active' ? 'إيقاف وقفل النسخة' : 'تفعيل النسخة'}>
                                                                             {lic.status === 'active' ? <Lock size={16} /> : <Unlock size={16} />}
                                                                         </button>
@@ -2310,17 +2315,28 @@
                                                                         <button onClick={() => {
                                                                             openConfirmDialog("إرسال رسالة إجبارية", `اكتب الرسالة التي ستظهر فوراً في منتصف شاشة إدارة "${lic.clientName}":`, async (msg) => {
                                                                                 if (!msg) return;
-                                                                                await updateDoc(getDocRef('system_licenses', lic.id), { adminMessage: msg });
-                                                                                showToast("تم إطلاق الرسالة بنجاح 🚀", "success");
+                                                                                try {
+                                                                                    await updateDoc(getDocRef('system_licenses', lic.id), { adminMessage: msg });
+                                                                                    showToast("تم إطلاق الرسالة بنجاح 🚀", "success");
+                                                                                } catch (error) {
+                                                                                    console.error('WATIN license message update failed:', error);
+                                                                                    showToast('تعذر إرسال الرسالة: ' + (error?.code || 'خطأ غير معروف'), "error");
+                                                                                }
                                                                             }, true, "", "الرسالة المطلوبة");
                                                                         }} className="p-2 bg-purple-50 text-purple-600 hover:bg-purple-100 rounded-lg transition-colors btn-press" title="إرسال رسالة إجبارية للعميل"><MessageSquare size={16} /></button>
 
                                                                         {lic.type === 'rent' && (
                                                                             <button onClick={() => {
                                                                                 openConfirmDialog("تمديد الاشتراك", "هل تريد تمديد الاشتراك لمدة 30 يوم إضافية؟", async () => {
-                                                                                    const newExpiry = Math.max(lic.expiryDate, Date.now()) + (30 * 24 * 60 * 60 * 1000);
-                                                                                    await updateDoc(getDocRef('system_licenses', lic.id), { expiryDate: newExpiry, status: 'active' });
-                                                                                    showToast("تم تمديد الاشتراك بنجاح", "success");
+                                                                                    try {
+                                                                                        const currentExpiry = Number(lic.expiryDate) || 0;
+                                                                                        const newExpiry = Math.max(currentExpiry, Date.now()) + (30 * 24 * 60 * 60 * 1000);
+                                                                                        await updateDoc(getDocRef('system_licenses', lic.id), { expiryDate: newExpiry, status: 'active' });
+                                                                                        showToast("تم تمديد الاشتراك بنجاح", "success");
+                                                                                    } catch (error) {
+                                                                                        console.error('WATIN license extension failed:', error);
+                                                                                        showToast('تعذر تمديد الاشتراك: ' + (error?.code || 'خطأ غير معروف'), "error");
+                                                                                    }
                                                                                 }, false);
                                                                             }} className="p-2 bg-blue-50 text-blue-600 hover:bg-blue-100 rounded-lg transition-colors btn-press" title="تمديد شهر (30 يوم)"><RefreshCw size={16} /></button>
                                                                         )}
