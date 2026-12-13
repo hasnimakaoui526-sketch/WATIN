@@ -15,6 +15,9 @@ pluginManagement {
 
     repositories {
         google()
+        // Google-hosted Maven Central mirror prevents transient 429 responses
+        // from Maven Central from blocking Android/Flutter plugin resolution.
+        maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2") }
         mavenCentral()
         gradlePluginPortal()
     }
