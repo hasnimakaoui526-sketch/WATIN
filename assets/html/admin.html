@@ -817,8 +817,16 @@
             useEffect(() => {
                 if (!isReady) return; // لا نحتاج firebaseUser - التطبيق مستقل وFirestore مفتوح
 
-                // التطبيق مستقل - لا يوجد نظام مركزي خارجي
-                const unsubGlobalKill = () => { };
+                // متابعة مفتاح الإيقاف العام مباشرة من Firestore حتى تتزامن حالة اللوحة.
+                const unsubGlobalKill = onSnapshot(
+                    getDocRef('sys_config', 'master_kill_switch'),
+                    (snap) => {
+                        const data = snap.exists() ? adminSafeObject(snap.data()) : {};
+                        setIsGlobalSystemKilled(data.isNuclearActive === true);
+                    },
+                    (error) => console.warn('Global kill-switch listener failed:', error?.code || error?.message)
+                );
+                // لا يوجد نظام حارس مركزي خارجي في نسخة وَتِين المستقلة.
                 const unsubGuardian = () => { };
 
                 const unsubAdmin = onSnapshot(getDocRef('sys_config', 'admin_auth'), (snap) => {
@@ -903,7 +911,16 @@
                     setRootAccountsList(adminSafeList(snap.docs).map(d => ({ id: d.id, ...adminSafeObject(d.data()) })));
                 }, err => console.warn(err));
 
-                const unsubLicenses = () => { }; // التطبيق مستقل - لا ترخيص خارجي
+                // قسم التراخيص يُنشئ سجلات في system_licenses؛ يجب الاستماع لنفس المجموعة
+                // حتى تظهر النسخ الصادرة وتتحدث حالتها فوراً بعد الإيقاف أو التمديد.
+                const unsubLicenses = onSnapshot(getColRef('system_licenses'), (snap) => {
+                    const items = adminSafeList(snap.docs).map(d => ({
+                        id: d.id,
+                        ...adminSafeObject(d.data())
+                    }));
+                    items.sort((left, right) => Number(right.createdAt || 0) - Number(left.createdAt || 0));
+                    setLicensesList(items);
+                }, (error) => console.warn('Licenses listener failed:', error?.code || error?.message));
 
                 const qLogs = query(getColRef('audit_logs'), orderBy('timestamp', 'desc'), limit(50));
                 const unsubLogs = onSnapshot(qLogs, (snap) => {
