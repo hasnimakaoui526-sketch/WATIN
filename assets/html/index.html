@@ -224,7 +224,7 @@
         }
     };
 
-    const nativeFirebaseAuth = (action, email = '', password = '', token = '') => new Promise((resolve, reject) => {
+    const nativeFirebaseAuth = (action, email = '', password = '', token = '', displayName = '') => new Promise((resolve, reject) => {
         const channel = window.NativeFirebaseAuth;
         if (!channel || typeof channel.postMessage !== 'function') {
             const error = new Error('تعذر الاتصال بخدمة تسجيل الدخول في تطبيق Android');
@@ -234,7 +234,7 @@
         }
         const id = 'watin-auth-' + Date.now() + '-' + (++nativeAuthRequestCounter);
         nativeAuthPendingRequests.set(id, { resolve, reject });
-        channel.postMessage(JSON.stringify({ id, action, email, password, token }));
+        channel.postMessage(JSON.stringify({ id, action, email, password, token, displayName }));
     });
 
 
@@ -2300,6 +2300,13 @@
                     await setDoc(getDocRef('saved_members', currentUser.id), profilePatch, { merge: true });
                 }
                 await setDoc(getDocRef('room_members', currentUser.authUid || currentUser.id), profilePatch, { merge: true });
+                if (isOwnerProfile && key === 'name') {
+                    try {
+                        await nativeFirebaseAuth('updateDisplayName', '', '', '', normalizedValue);
+                    } catch (authError) {
+                        console.warn('Owner display-name auth sync failed; Firestore profile remains saved:', authError?.code || authError?.message);
+                    }
+                }
                 setViewProfileUser(prev => ({ ...prev, [key]: normalizedValue, ...(isOwnerProfile ? { role: 'SUPER_ADMIN', rankTitle: 'مالك التطبيق', isOwner: true } : {}) }));
                 if (onUpdateUser) onUpdateUser({ ...currentUser, [key]: normalizedValue, ...(isOwnerProfile ? { role: 'SUPER_ADMIN', rankTitle: 'مالك التطبيق', isOwner: true } : {}) });
                 showToast("تم الحفظ بنجاح", "success");
@@ -4895,6 +4902,13 @@
                     await setDoc(getDocRef('saved_members', user.id), profilePatch, { merge: true });
                 }
                 await setDoc(getDocRef('room_members', user.authUid || user.id), profilePatch, { merge: true });
+                if (isOwner && key === 'name') {
+                    try {
+                        await nativeFirebaseAuth('updateDisplayName', '', '', '', normalizedValue);
+                    } catch (authError) {
+                        console.warn('Owner display-name auth sync failed; Firestore profile remains saved:', authError?.code || authError?.message);
+                    }
+                }
                 setUser(prev => ({ ...prev, [key]: normalizedValue, ...(isOwner ? { role: 'SUPER_ADMIN', rankTitle: 'مالك التطبيق', isOwner: true } : {}) }));
                 showToast("تم التحديث بنجاح ✨", "success");
             } catch (error) {
