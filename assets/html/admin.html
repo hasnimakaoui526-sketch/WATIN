@@ -278,9 +278,21 @@
         const nativeStorePendingRequests = new Map();
         const nativeStoreListeners = new Map();
 
+        const reportDashboardDatabaseError = (error) => {
+            const detail = {
+                code: error?.code || 'firestore/native-error',
+                message: error?.message || String(error || 'تعذر الاتصال بقاعدة بيانات وَتِين')
+            };
+            window.__watinLastDashboardError = detail;
+            try {
+                window.dispatchEvent(new CustomEvent('watin:firestore-error', { detail }));
+            } catch (_) {}
+        };
+
         const makeNativeError = (result) => {
             const error = new Error(result?.message || 'تعذر الاتصال بقاعدة بيانات وَتِين');
             error.code = result?.code || 'firestore/native-error';
+            reportDashboardDatabaseError(error);
             return error;
         };
 
@@ -368,6 +380,7 @@
                 limitToLast: reference.limitToLast ?? null
             }).catch((error) => {
                 nativeStoreListeners.delete(id);
+                reportDashboardDatabaseError(error);
                 if (onError) onError(error);
                 else console.warn(error);
             });
@@ -692,6 +705,7 @@
             const [csConfig, setCsConfig] = useState({ memberPass: '1111', registeredPass: '2222' });
             const [downloadLink, setDownloadLink] = useState('');
             const [toast, setToast] = useState(null);
+            const [dashboardDatabaseError, setDashboardDatabaseError] = useState(null);
             const [sysHealth, setSysHealth] = useState(100);
             const [isReady, setIsReady] = useState(false);
             const [roomStates, setRoomStates] = useState({});
@@ -784,6 +798,19 @@
                 };
                 initAuth();
                 return () => { active = false; };
+            }, []);
+
+            useEffect(() => {
+                const handleDatabaseError = (event) => {
+                    const detail = event?.detail || window.__watinLastDashboardError || {};
+                    setDashboardDatabaseError({
+                        code: detail.code || 'firestore/native-error',
+                        message: detail.message || 'تعذر الاتصال بقاعدة البيانات'
+                    });
+                };
+                window.addEventListener('watin:firestore-error', handleDatabaseError);
+                if (window.__watinLastDashboardError) handleDatabaseError({ detail: window.__watinLastDashboardError });
+                return () => window.removeEventListener('watin:firestore-error', handleDatabaseError);
             }, []);
 
             // --- 🚀 جلب البيانات - تطبيق مستقل بالكامل 🚀 ---
@@ -1801,6 +1828,21 @@
                     </header>
 
                     <main className="flex-1 overflow-y-auto p-4 md:p-8 custom-scrollbar relative z-10">
+                        {dashboardDatabaseError && (
+                            <div role="alert" className="max-w-6xl mx-auto mb-4 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-rose-900 shadow-sm">
+                                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                                    <div className="min-w-0">
+                                        <div className="font-black">تعذر تحميل بعض بيانات لوحة التحكم</div>
+                                        <div className="mt-1 text-xs font-bold" dir="ltr">{dashboardDatabaseError.code}</div>
+                                        <div className="mt-1 break-words text-sm">{dashboardDatabaseError.message}</div>
+                                    </div>
+                                    <div className="flex shrink-0 gap-2">
+                                        <button type="button" onClick={() => window.location.reload()} className="rounded-xl bg-rose-700 px-4 py-2.5 text-sm font-black text-white">إعادة تحميل اللوحة</button>
+                                        <button type="button" onClick={() => setDashboardDatabaseError(null)} className="rounded-xl border border-rose-300 bg-white px-4 py-2.5 text-sm font-bold text-rose-800">إخفاء</button>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
                         <DashboardRenderBoundary key={activeTab}>
 
                         {showNuclearMenu && (
